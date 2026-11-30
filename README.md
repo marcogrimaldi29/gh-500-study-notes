@@ -47,7 +47,9 @@ companion and verify anything decision-critical against the
 
 GitHub's security products change often — features move between products, previews reach general availability and
 settings get renamed — so if something here is wrong or out of date, please
-[report an issue](https://github.com/marcogrimaldi29/gh-500-study-notes/issues).
+[report an issue](https://github.com/marcogrimaldi29/gh-500-study-notes/issues). The
+[contributing guide](.github/CONTRIBUTING.md) covers what to check first, what makes a report quick to fix and what's
+out of scope.
 
 ## ⚠️ Disclaimer
 
