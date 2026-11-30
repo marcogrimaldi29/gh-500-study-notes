@@ -1,0 +1,34 @@
+---
+import Octicon from './Octicon.astro';
+
+/**
+ * A commonly mistaken topic, read as an open alert and the alert that fixed
+ * it: the trap behind a red shield-x, the correct answer behind a green
+ * shield-check. Both rows carry a visible word as well, so colour never
+ * carries the meaning alone.
+ *
+ *   <Mistake topic="…">
+ *     <Fragment slot="trap">…</Fragment>
+ *     <Fragment slot="fix">…</Fragment>
+ *   </Mistake>
+ */
+interface Props {
+  topic: string;
+}
+
+const { topic } = Astro.props;
+---
+
+<div class="mistake">
+  <div class="mk-topic">{topic}</div>
+  <div class="mk-row mk-fail">
+    <Octicon name="shield-x" class="mk-icon" />
+    <span class="mk-label">Trap</span>
+    <div class="mk-text"><slot name="trap" /></div>
+  </div>
+  <div class="mk-row mk-pass">
+    <Octicon name="shield-check" class="mk-icon" />
+    <span class="mk-label">Correct</span>
+    <div class="mk-text"><slot name="fix" /></div>
+  </div>
+</div>

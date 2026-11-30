@@ -1,0 +1,474 @@
+---
+import NoteLayout from '../../layouts/NoteLayout.astro';
+import AlertState from '../../components/AlertState.astro';
+import Annotation from '../../components/Annotation.astro';
+import Callout from '../../components/Callout.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
+import Mermaid from '../../components/Mermaid.astro';
+import Severity from '../../components/Severity.astro';
+import { href } from '../../lib/urls';
+
+const routes = `
+flowchart LR
+  subgraph NATIVE["CodeQL"]
+    direction TB
+    DEF["Default setup<br/>no workflow file"] ~~~ ADV["Advanced setup<br/>codeql.yml"] ~~~ CLI["CodeQL CLI<br/>in any CI"]
+  end
+  subgraph THIRD["Third-party tools"]
+    direction TB
+    ACT["Partner workflow<br/>on Actions"] ~~~ EXT["Tool in external CI"]
+  end
+  NATIVE --> SARIF["SARIF 2.1.0"]
+  THIRD --> SARIF
+  SARIF --> CS["Code scanning alerts"]
+`;
+
+const codeqlYml = `name: CodeQL
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "27 3 * * 1"          # weekly: new queries meet unchanged code
+
+jobs:
+  analyze:
+    name: Analyze (\${{ matrix.language }})
+    runs-on: ubuntu-latest
+    permissions:
+      security-events: write      # upload results to code scanning
+      packages: read              # download CodeQL packs
+      actions: read               # needed on private repositories
+      contents: read
+    strategy:
+      fail-fast: false            # one language failing must not cancel the others
+      matrix:
+        include:
+          - language: javascript-typescript
+            build-mode: none
+          - language: java-kotlin
+            build-mode: manual
+          - language: actions
+            build-mode: none
+    steps:
+      - uses: actions/checkout@v7
+      - uses: github/codeql-action/init@v4
+        with:
+          languages: \${{ matrix.language }}
+          build-mode: \${{ matrix.build-mode }}
+          config-file: ./.github/codeql/codeql-config.yml
+      - if: matrix.build-mode == 'manual'
+        run: ./mvnw --batch-mode -DskipTests package
+      - uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:\${{ matrix.language }}"`;
+
+const config = `name: "Web platform CodeQL config"
+
+queries:
+  - uses: security-extended                 # built-in suite on top of the default
+  - uses: ./.github/codeql/custom-queries   # our own queries, in this repository
+
+paths-ignore:
+  - "**/test/**"
+  - "**/*.generated.ts"
+
+query-filters:
+  - exclude:
+      id: js/missing-rate-limiting          # handled by our API gateway`;
+
+const query = `/**
+ * @name Use of eval
+ * @description Calling eval runs any string as code.
+ * @kind problem
+ * @problem.severity warning
+ * @security-severity 7.5
+ * @precision medium
+ * @id octo/js/eval-call
+ * @tags security
+ *       external/cwe/cwe-095
+ */
+
+import javascript
+
+from CallExpr call
+where call.getCalleeName() = "eval"
+select call, "Avoid eval: it runs any string as code."`;
+
+const suite = `- description: Web team security suite
+- import: codeql-suites/javascript-security-extended.qls
+  from: codeql/javascript-queries
+- queries: .
+  from: octo-org/web-queries
+- exclude:
+    id: js/missing-rate-limiting`;
+
+const sarif = `{
+  "version": "2.1.0",
+  "$schema": "https://json.schemastore.org/sarif-2.1.0.json",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "octo-lint",
+          "version": "3.2.0",
+          "rules": [
+            {
+              "id": "OL1001",
+              "shortDescription": { "text": "SQL built from request input" },
+              "defaultConfiguration": { "level": "error" },
+              "properties": {
+                "security-severity": "8.8",
+                "tags": ["security", "external/cwe/cwe-089"]
+              }
+            }
+          ]
+        }
+      },
+      "automationDetails": { "id": "octo-lint/backend/" },
+      "results": [
+        {
+          "ruleId": "OL1001",
+          "level": "error",
+          "message": { "text": "Query built from user input req.query.id." },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": { "uri": "src/orders.js" },
+                "region": { "startLine": 42 }
+              }
+            }
+          ],
+          "partialFingerprints": { "primaryLocationLineHash": "39fa2ee980eb94b0:1" }
+        }
+      ]
+    }
+  ]
+}`;
+
+const uploadStep = `- name: Upload octo-lint results
+  uses: github/codeql-action/upload-sarif@v4
+  with:
+    sarif_file: results.sarif
+    category: octo-lint              # keeps these results apart from CodeQL's`;
+
+const cliRun = `$ codeql database create codeql-db --language=javascript-typescript --source-root .
+Initializing database at /work/codeql-db.
+Running build command: []
+Finalizing database at /work/codeql-db.
+Successfully created database at /work/codeql-db.
+$ codeql database analyze codeql-db codeql/javascript-queries:codeql-suites/javascript-security-extended.qls --format=sarif-latest --output=results.sarif --sarif-category=javascript-typescript
+Running queries.
+Interpreting results.
+CodeQL scanned 412 out of 418 JavaScript files in this invocation.
+$ codeql github upload-results --repository=octo-org/web --ref=refs/heads/main --commit=8728dbe67f1d --sarif=results.sarif
+Uploading results.
+::notice::Successfully uploaded results.`;
+
+const failedLog = `::group::Run github/codeql-action/analyze@v4
+Finalizing database creation
+Running TRAP import for CodeQL database at /home/runner/work/_temp/codeql_databases/java
+::endgroup::
+::error::CodeQL detected code written in Java/Kotlin but could not process any of it. Review the troubleshooting guide for "no source code seen during the build".
+::warning::Build mode "autobuild" ran, but no Java build tool output was observed.`;
+
+const xssCode = [
+  "+const express = require('express');",
+  '+',
+  '+const app = express();',
+  "+app.get('/', (req, res) => res.send(`Hello, ${req.query.name}!`));",
+].join('\n');
+
+const xssFix = [
+  " const express = require('express');",
+  "+const escape = require('escape-html');",
+  ' ',
+  ' const app = express();',
+  "-app.get('/', (req, res) => res.send(`Hello, ${req.query.name}!`));",
+  "+app.get('/', (req, res) => res.send(`Hello, ${escape(req.query.name)}!`));",
+].join('\n');
+
+const dataflow = `
+flowchart TB
+  SRC["Source<br/>req.query.name"]:::source --> T1["Step<br/>template literal"]:::step
+  T1 --> SAN["Sanitizer<br/>escape()"]:::sanitizer
+  SAN --> SINK["Sink<br/>res.send()"]:::sink
+`;
+
+const lifecycle = `
+stateDiagram-v2
+  direction LR
+  [*] --> Open: found by a scan
+  Open --> Fixed: code changed, rescan clean
+  Open --> Dismissed: false positive, used in tests, won't fix
+  Dismissed --> Open: reopened
+  Fixed --> Open: reintroduced
+  class Open open
+  class Fixed fixed
+  class Dismissed dismissed
+`;
+---
+
+<NoteLayout
+  slug="skill-4-code-security"
+  description="GH-500 Skill 4, Configure and use Code Security (formerly Code Scanning with CodeQL): CodeQL against third-party tools, SARIF upload and limits, default and advanced setup, the CodeQL CLI in external CI, workflow templates, matrix builds and scan frequency, dataflow paths, alert lifecycle and severities, Copilot Autofix, dismissal, configuration files, query suites and troubleshooting."
+  intro="Code scanning finds the bugs you wrote, before an attacker does. CodeQL treats your code as data and asks it questions — does untrusted input reach a dangerous call? — while any other tool can report into the same alert list through SARIF. The skill is knowing how to switch it on, read what it says, fix it, and tune it."
+>
+  <Callout type="rename" title="Code scanning with CodeQL is now 'Code Security'">
+    <p>
+      <strong>GitHub Code Security</strong> is the product (since April 2025): code scanning, the CodeQL CLI, Copilot
+      Autofix, security campaigns, dependency review on private repositories and custom Dependabot auto-triage rules.
+      Code scanning and CodeQL keep their names. On <strong>public</strong> repositories all of it is free.
+    </p>
+  </Callout>
+
+  <!-- ================================================================= -->
+  <h2 id="approaches-and-tooling">Understand code scanning approaches and tooling</h2>
+
+  <h3 id="native-and-third-party">Native and third-party code scanning options</h3>
+  <Mermaid
+    code={routes}
+    caption="Every route ends in SARIF. CodeQL can run with no workflow (default setup), from a workflow you own (advanced setup) or as a CLI in another CI system; third-party analysers run on Actions or elsewhere and upload SARIF. All of them land in the same alert list."
+  />
+  <ul>
+    <li><strong>CodeQL default setup</strong> — GitHub picks the languages, queries and triggers; no file in the repository.</li>
+    <li><strong>CodeQL advanced setup</strong> — a <code>codeql.yml</code> workflow you control: build steps, matrix, queries, configuration.</li>
+    <li><strong>CodeQL CLI</strong> — create the database and analyse in Jenkins, Azure Pipelines or any CI, then upload the SARIF.</li>
+    <li><strong>Third-party tools</strong> — any analyser that writes SARIF 2.1.0. Many partners publish workflow templates in the Actions <strong>Security</strong> category.</li>
+  </ul>
+
+  <h3 id="codeql-or-third-party">Choosing between CodeQL and third-party tools</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th></th><th>CodeQL</th><th>Third-party analyser</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Languages</strong></td><td>C/C++, C#, Go, Java/Kotlin, JavaScript/TypeScript, Python, Ruby, Rust, Swift and GitHub Actions workflows</td><td>Whatever the tool supports — the answer when CodeQL does not cover a language (PHP, Scala…)</td></tr>
+        <tr><td><strong>Analysis</strong></td><td>Semantic, interprocedural dataflow and taint tracking; query-able</td><td>Varies: pattern-based linters to full SAST engines</td></tr>
+        <tr><td><strong>Integration</strong></td><td>Default setup, Copilot Autofix, "Show paths", campaigns, the security overview's pull-request metrics</td><td>Alerts and annotations through SARIF; Copilot Autofix and default setup do not apply</td></tr>
+        <tr><td><strong>Why choose it</strong></td><td>Native, free on public repositories, extensible with your own queries</td><td>Existing investment, compliance mandate, a language or framework CodeQL lacks</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    They are not exclusive: one repository can show CodeQL alerts and several tools' alerts side by side, each filtered
+    by <strong>tool</strong>.
+  </p>
+
+  <h3 id="sarif">SARIF ingestion, management and interoperability</h3>
+  <p>
+    Code scanning accepts <strong>SARIF 2.1.0</strong> only. Three ways in: the <code>upload-sarif</code> action, the
+    REST API (<code>POST /repos/OWNER/REPO/code-scanning/sarifs</code>, gzipped and Base64-encoded), or the CodeQL CLI's
+    <code>codeql github upload-results</code>. All need permission to write security events — <code>security-events:
+    write</code> for a workflow token.
+  </p>
+  <CodeBlock file="results.sarif" lang="sarif" excerpt code={sarif} />
+  <CodeBlock lang="yaml" label="step" code={uploadStep} />
+  <dl class="terms">
+    <dt><code>level</code> and <code>security-severity</code></dt>
+    <dd><code>level</code> (<code>error</code>, <code>warning</code>, <code>note</code>) is the alert severity; a numeric <code>security-severity</code> property on the rule turns it into a security alert with a <strong>security severity</strong> (see below).</dd>
+    <dt>Category (<code>automationDetails.id</code> or the <code>category</code> input)</dt>
+    <dd>Separates analyses of the same commit — different languages, tools or parts of a monorepo. A new upload replaces only the results with the <strong>same category</strong>; without one, two tools' uploads would overwrite each other.</dd>
+    <dt><code>partialFingerprints</code></dt>
+    <dd>How code scanning recognises the same result across commits (<code>primaryLocationLineHash</code>). <code>upload-sarif</code> computes it if missing; uploads straight to the API must supply it, or every run creates duplicate alerts.</dd>
+  </dl>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Limit</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr><td>SARIF file size</td><td>10 MB, gzip-compressed</td></tr>
+        <tr><td>Runs per file</td><td>20</td></tr>
+        <tr><td>Results per run</td><td>25,000 (only the top 5,000 are kept)</td></tr>
+        <tr><td>Rules per run</td><td>25,000</td></tr>
+        <tr><td>Tool extensions per run</td><td>100</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ================================================================= -->
+  <h2 id="set-up-and-configure">Set up and configure Code Security</h2>
+
+  <h3 id="enable-with-actions-or-external-ci">Enable with GitHub Actions or external CI</h3>
+  <p>
+    <strong>Default setup</strong> is the fastest route: <strong>Settings → Advanced Security → CodeQL analysis → Set up
+    → Default</strong>, review the languages, query suite (<strong>Default</strong> or <strong>Extended</strong>) and runner
+    type, then <strong>Enable CodeQL</strong>. It needs GitHub Actions enabled, and a public repository or Code Security.
+    It scans on pushes to the default and protected branches, on pull requests to the default branch, and on a weekly
+    schedule (paused after six months with no activity). Compiled languages use build mode <code>none</code> (C/C++, C#,
+    Java, Rust) or <code>autobuild</code>.
+  </p>
+  <p>
+    Switch to <strong>advanced setup</strong> when you need custom build steps, a matrix, your own queries or
+    configuration, a different trigger, or a language default setup cannot build. Choosing advanced from the default-setup
+    page generates the workflow from a template. Switching back to default <strong>disables the workflow file</strong> and
+    blocks CodeQL uploads from it — the two cannot run side by side.
+  </p>
+  <p>
+    <strong>External CI</strong> uses the CodeQL CLI and a token that can write code scanning alerts:
+  </p>
+  <CodeBlock lang="terminal" title="CodeQL CLI in a Jenkins job" code={cliRun} />
+
+  <h3 id="workflows-and-templates">Code scanning workflows and workflow templates</h3>
+  <p>
+    Advanced setup is an ordinary Actions workflow built from the <strong>CodeQL Analysis</strong> workflow template
+    (formerly a "starter workflow"). The parts the exam asks about:
+  </p>
+  <CodeBlock file=".github/workflows/codeql.yml" code={codeqlYml} />
+  <ul>
+    <li><code>permissions</code>: <code>security-events: write</code> is the one that uploads results; <code>actions: read</code> is needed on private repositories.</li>
+    <li><code>init</code> takes <code>languages</code>, <code>build-mode</code> (<code>none</code>, <code>autobuild</code>, <code>manual</code>), <code>queries</code>, <code>packs</code>, <code>config-file</code> or inline <code>config</code>, <code>tools</code> (a specific CodeQL bundle) and <code>debug</code>.</li>
+    <li>With <code>build-mode: manual</code>, your own build steps go between <code>init</code> and <code>analyze</code>; CodeQL watches the compiler.</li>
+    <li><code>analyze</code> runs the queries and uploads; <code>category</code> keeps each language's results separate.</li>
+  </ul>
+  <p>
+    Organisations publish <strong>approved</strong> CodeQL workflows as their own templates — <code>workflow-templates/</code>
+    in the organisation's <code>.github</code> repository — so teams start from a vetted file. See the
+    <a href={`${href('skill-6-administration')}#codeql-workflows`}>administration page</a>.
+  </p>
+  <Callout type="code-note" title="Action versions in these samples">
+    <p>
+      GitHub-owned actions (<code>actions/*</code>, <code>github/codeql-action</code>) are shown at their current major —
+      <code>github/codeql-action@v4</code> runs on Node 24 — as GitHub's own documentation does. Third-party actions are
+      pinned to a full commit SHA; the reasoning is on the
+      <a href={`${href('skill-3-supply-chain')}#workflow-management`}>supply chain page</a>.
+    </p>
+  </Callout>
+
+  <h3 id="matrix-and-frequency">Matrix builds and scan frequency</h3>
+  <p>
+    A <strong>matrix</strong> runs one job per language, in parallel, each with its own build mode — and, with
+    <code>fail-fast: false</code>, a Java build failure does not cancel the JavaScript analysis. Each job uploads under its
+    own category, so a language's results only ever replace that language's.
+  </p>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Trigger</th><th>Why</th></tr></thead>
+      <tbody>
+        <tr><td><code>pull_request</code> to the default branch</td><td>Shows only the alerts a change <em>introduces</em>, in the PR, before merge — the prevention point</td></tr>
+        <tr><td><code>push</code> to the default (and protected) branches</td><td>Keeps the default branch's alert list — the one that counts — up to date</td></tr>
+        <tr><td><code>schedule</code> (weekly)</td><td>New and updated queries find old bugs in code nobody touched</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <Callout type="warn" title="Path filters on pull_request">
+    <p>
+      Adding <code>paths-ignore</code> to the <code>pull_request</code> trigger saves minutes but means some PRs get no
+      analysis — and if code scanning results are <strong>required</strong>, those PRs wait for a check that never comes.
+      Filter files in the CodeQL configuration instead.
+    </p>
+  </Callout>
+
+  <!-- ================================================================= -->
+  <h2 id="analyze-triage-remediate">Analyse, triage and remediate code scanning results</h2>
+
+  <h3 id="review-results-and-dataflow">Review results, including dataflow</h3>
+  <p>
+    In a pull request, new alerts appear as <strong>annotations</strong> on the changed lines and as a failing
+    <strong>Code scanning results</strong> check; on the default branch they appear in the <strong>Security and
+    quality</strong> tab. Each alert shows the rule, its severity, CWE tags, the location, the rule's help, the branches
+    affected — and, for dataflow queries, <strong>Show paths</strong>: every step from the source to the sink.
+  </p>
+  <Annotation
+    file="src/server.js"
+    code={xssCode}
+    rule="Reflected cross-site scripting"
+    severity="high"
+    tag="js/reflected-xss · CWE-79"
+    message="Cross-site scripting vulnerability due to a `user-provided value`."
+    fix={xssFix}
+    fixNote="Encode the query parameter before it is written into the HTML response."
+  />
+  <Mermaid
+    code={dataflow}
+    caption="The path behind that alert: the query parameter (source) flows through a template literal into res.send() (sink). Copilot Autofix inserts a sanitizer — escape() — on the path, which is what makes the alert disappear on the next scan."
+  />
+
+  <h3 id="lifecycle-autofix-remediation">Alert lifecycle, autofix and remediation workflows</h3>
+  <Mermaid
+    code={lifecycle}
+    caption="A code scanning alert. GitHub marks it Fixed itself when a scan of the branch no longer finds it — you cannot click 'fixed'. If the code comes back, so does the alert."
+  />
+  <ul>
+    <li><strong>Per branch:</strong> an alert can be open on one branch and fixed on another; the alert page lists <strong>affected branches</strong>, and the default branch's state is the headline. Dismissal applies to all branches.</li>
+    <li><strong>Copilot Autofix</strong> generates a suggested fix — code change plus explanation — for CodeQL alerts in pull requests and for existing alerts (<strong>Generate fix</strong>). Free on public repositories, part of Code Security on private ones, and it needs <strong>no Copilot licence</strong>. Treat it as a reviewer would: read, test, then commit.</li>
+    <li><strong>Agentic autofix</strong> — assigning an alert to Copilot to open a draft PR — is enabled per repository and consumes Code Security AI credits and Actions minutes.</li>
+    <li><strong>At scale:</strong> security campaigns group alerts, notify owners and generate autofixes for every alert in the campaign.</li>
+  </ul>
+
+  <h3 id="dismissal-severity-category">Dismissing alerts, severities and categories</h3>
+  <p>
+    <strong>Dismiss</strong> an open alert as <strong>False positive</strong>, <strong>Used in tests</strong> or
+    <strong>Won't fix</strong>, with a comment; it stays reopenable and its reason is in the API
+    (<code>dismissed_reason</code>, <code>dismissed_comment</code>). With delegated alert dismissal on, the dismissal is a
+    request a reviewer approves.
+  </p>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Scale</th><th>Values</th><th>From</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Severity</strong> (every alert)</td><td><Severity level="error" /> <Severity level="warning" /> <Severity level="note" /></td><td>The rule's <code>problem.severity</code> / SARIF <code>level</code></td></tr>
+        <tr><td><strong>Security severity</strong> (security alerts)</td><td><Severity level="critical" /> <Severity level="high" /> <Severity level="medium" /> <Severity level="low" /></td><td>A CVSS-style <code>security-severity</code> score: 9.0+ critical, 7.0–8.9 high, 4.0–6.9 medium, 0.1–3.9 low</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Which severities <strong>fail the PR check</strong> is set in the repository's code scanning settings (<strong>check
+    runs failure threshold</strong>: security severity, e.g. "High or higher", and alert severity, e.g. "Errors"), and
+    which ones <strong>block the merge</strong> in a ruleset's <strong>Require code scanning results</strong> rule.
+    <strong>Categories</strong> appear twice: the analysis <em>category</em> that separates uploads (stale ones can be
+    removed from the tool's configuration list) and the rule <em>tags</em> — <code>security</code>,
+    <code>external/cwe/cwe-079</code> — that classify alerts and drive filters and query filters.
+  </p>
+
+  <!-- ================================================================= -->
+  <h2 id="optimize-and-automate">Optimise and automate Code Security operations</h2>
+
+  <h3 id="advanced-configuration">Advanced configuration and customisation</h3>
+  <CodeBlock file=".github/codeql/codeql-config.yml" code={config} />
+  <dl class="terms">
+    <dt><code>queries</code></dt>
+    <dd>Add suites or queries: <code>security-extended</code> (more, slightly noisier security queries), <code>security-and-quality</code> (security plus maintainability), a pack, or a local path. <code>disable-default-queries: true</code> runs only what you list.</dd>
+    <dt><code>packs</code></dt>
+    <dd>CodeQL packs to run — query packs, or <strong>model packs</strong> that teach CodeQL your framework's sources and sinks.</dd>
+    <dt><code>paths</code> / <code>paths-ignore</code></dt>
+    <dd>Limit analysis to, or keep it out of, directories. For compiled languages, what gets analysed is decided by what is built.</dd>
+    <dt><code>query-filters</code></dt>
+    <dd><code>exclude</code> or <code>include</code> queries by <code>id</code>, tags or severity — the precise way to silence a rule that does not apply.</dd>
+  </dl>
+  <p>Your own queries are QL files with metadata the alert list uses:</p>
+  <CodeBlock file=".github/codeql/custom-queries/EvalCall.ql" lang="ql" code={query} />
+  <p>and a <strong>query suite</strong> (<code>.qls</code>) bundles queries by import, pack or filter:</p>
+  <CodeBlock file=".github/codeql/web-security.qls" code={suite} />
+
+  <h3 id="troubleshooting">Troubleshooting scan failures and performance</h3>
+  <CodeBlock lang="log" title="Analyze (java-kotlin)" open code={failedLog} />
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Symptom</th><th>Usual cause and fix</th></tr></thead>
+      <tbody>
+        <tr><td>"Detected code … but could not process any of it" / no source code seen</td><td>A compiled language was not built while CodeQL watched. Use <code>build-mode: manual</code> with explicit build steps, or <code>none</code> where supported.</td></tr>
+        <tr><td>Autobuild fails</td><td>Non-standard build. Switch to advanced setup with manual build steps.</td></tr>
+        <tr><td>Out of memory or disk; very slow</td><td>Large codebase. Use a larger runner, scope analysis with <code>paths</code>, enable <code>dependency-caching</code>, split a monorepo by category.</td></tr>
+        <tr><td>"Resource not accessible by integration" on upload</td><td>Missing <code>security-events: write</code> (and <code>actions: read</code> on private repositories).</td></tr>
+        <tr><td>Advanced workflow results ignored</td><td>Default setup is enabled — the two cannot run together.</td></tr>
+        <tr><td>Required check stuck as expected</td><td>The workflow did not run for that PR (path filters, trigger branches).</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Start from the <strong>tool status page</strong> (in the code scanning alert list), which shows each tool's last scans,
+    files scanned and errors per language. For detail, <strong>re-run with debug logging</strong> or set
+    <code>debug: true</code> on <code>init</code>: the run uploads a debug artifact with the CodeQL logs and database.
+  </p>
+
+  <Callout type="exam" title="Traps on this skill">
+    <ul>
+      <li>Code scanning needs <code>security-events: write</code> — not <code>contents: write</code>.</li>
+      <li>Default setup and an advanced workflow <strong>cannot coexist</strong>.</li>
+      <li><AlertState state="fixed" /> is set by a clean rescan, never by hand.</li>
+      <li>Security severity says <strong>Medium</strong>; Dependabot says <strong>Moderate</strong>.</li>
+      <li>Without a distinct <strong>category</strong>, a second SARIF upload replaces the first. More in <a href={href('exam-tips')}>Exam tips</a>.</li>
+    </ul>
+  </Callout>
+</NoteLayout>

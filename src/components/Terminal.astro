@@ -1,0 +1,91 @@
+---
+import octicons from '@primer/octicons';
+import { parseLog, type LogLine } from '../lib/log';
+import Octicon from './Octicon.astro';
+
+/**
+ * Command-line output drawn like a terminal, built at build time from a
+ * `terminal` block (CodeBlock with lang="terminal" renders this) — above all a
+ * `git push` rejected by push protection, and CodeQL CLI runs. A `log` block
+ * draws the same panel for an Actions job log, such as a failing CodeQL step.
+ *
+ * Ported from the GH-200 notes' log panel. Monospace on the canvas, a muted
+ * line-number gutter, rejected lines tinted and iconed red, hints in blue,
+ * warnings in orange, `::group::` sections as foldable rows (native <details>),
+ * and redacted values (`***`) muted. Long lines scroll sideways rather than
+ * wrapping, as in a real terminal.
+ *
+ * Each line's markup is assembled as a string rather than in the template:
+ * lines are `white-space: pre`, so any whitespace a template put between
+ * expressions would show up as stray indentation.
+ *
+ * Line numbers are drawn from a data attribute by CSS, so they never end up in
+ * the text that search indexes or that a reader copies.
+ */
+interface Props {
+  code: string;
+  /** Header title, e.g. "git push origin main" or "Analyze (java-kotlin)". */
+  title?: string;
+  /** "terminal" (default) shows a terminal Octicon; "log" an Actions job log. */
+  kind?: 'terminal' | 'log';
+  /** Open every group, for samples whose point is inside one. */
+  open?: boolean;
+}
+
+const { code, title, kind = 'terminal', open = false } = Astro.props;
+const items = parseLog(code.replace(/^\n+|\s+$/g, ''));
+
+const icon = (name: string) =>
+  (octicons as Record<string, { toSVG: (o?: Record<string, unknown>) => string }>)[name].toSVG({
+    width: 12,
+    height: 12,
+    class: name === 'chevron-right' ? 'term-chevron' : 'term-icon',
+  });
+
+const ICON = { error: 'x-circle', warning: 'alert', notice: 'info' } as const;
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// Redacted values are styled; everything else is escaped verbatim.
+const text = (s: string) => esc(s).replace(/\*\*\*/g, '<span class="term-mask">***</span>');
+
+function inner(l: LogLine): string {
+  const a = l.annotation;
+  const ic = a && a !== 'debug' ? icon(ICON[a]) : '';
+  const loc = l.location ? `<span class="term-loc"> ${esc(l.location)}</span>` : '';
+  if (l.prompt) return `<span class="term-text"><span class="term-ps">$</span> <span class="term-cmd">${text(l.text)}</span></span>`;
+  return `${ic}<span class="term-text">${text(l.text)}${loc}</span>`;
+}
+
+const cls = (l: LogLine) => ['term-line', l.annotation && `term-${l.annotation}`].filter(Boolean).join(' ');
+const summary = (t: string) => `${icon('chevron-right')}<span class="term-text">${text(t)}</span>`;
+const label = title ? `${kind === 'log' ? 'Log' : 'Terminal'}: ${title}` : kind === 'log' ? 'Job log' : 'Terminal output';
+---
+
+<figure class:list={['terminal', `terminal-${kind}`]}>
+  {
+    title && (
+      <figcaption class="term-head">
+        <Octicon name={kind === 'log' ? 'workflow' : 'terminal'} size={16} />
+        <span class="term-title">{title}</span>
+      </figcaption>
+    )
+  }
+  <div class="term-body" tabindex="0" role="region" aria-label={label}>
+    <div class="term-lines">
+      {
+        items.map((item) =>
+          item.kind === 'group' ? (
+            <details class="term-group" open={open || undefined}>
+              <summary class="term-line term-summary" data-n={item.n} set:html={summary(item.title)} />
+              {item.lines.map((l) => (
+                <div class={cls(l)} data-n={l.n} set:html={inner(l)} />
+              ))}
+            </details>
+          ) : (
+            <div class={cls(item)} data-n={item.n} set:html={inner(item)} />
+          ),
+        )
+      }
+    </div>
+  </div>
+</figure>

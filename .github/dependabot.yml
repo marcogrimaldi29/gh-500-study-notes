@@ -1,0 +1,25 @@
+# Weekly version updates for the site's npm dependencies and the deploy
+# workflow's actions. Minor and patch updates arrive as one pull request per
+# ecosystem; each major arrives on its own, to be reviewed against its release
+# notes before merging (Astro and Mermaid majors can change defaults).
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      npm-minor-and-patch:
+        applies-to: version-updates
+        update-types: ["minor", "patch"]
+    labels: ["dependencies"]
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    groups:
+      actions-minor-and-patch:
+        applies-to: version-updates
+        update-types: ["minor", "patch"]
+    labels: ["dependencies"]

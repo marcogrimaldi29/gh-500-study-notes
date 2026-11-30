@@ -1,0 +1,339 @@
+---
+import NoteLayout from '../../layouts/NoteLayout.astro';
+import AlertState from '../../components/AlertState.astro';
+import Callout from '../../components/Callout.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
+import Mermaid from '../../components/Mermaid.astro';
+import { href } from '../../lib/urls';
+
+const blockedPush = `$ git push origin main
+Enumerating objects: 5, done.
+Counting objects: 100% (5/5), done.
+Writing objects: 100% (3/3), 412 bytes | 412.00 KiB/s, done.
+Total 3 (delta 1), reused 0 (delta 0), pack-reused 0
+::error::remote: error: GH013: Repository rule violations found for refs/heads/main.
+remote:
+remote: - GITHUB PUSH PROTECTION
+remote:   —————————————————————————————————————————
+remote:     Resolve the following violations before pushing again
+remote:
+remote:     - Push cannot contain secrets
+remote:
+::notice::remote:      (?) Learn how to resolve a blocked push
+remote:      https://docs.github.com/code-security/secret-scanning/working-with-secret-scanning-and-push-protection/working-with-push-protection-from-the-command-line#resolving-a-blocked-push
+remote:
+remote:       —— GitHub Personal Access Token ——————————————————————
+remote:        locations:
+remote:          - commit: 8728dbe67
+remote:            path: config/settings.yml:4
+remote:
+::notice::remote:        (?) To push, remove secret from commit(s) or follow this URL to allow the secret.
+remote:        https://github.com/octo-org/web/security/secret-scanning/unblock-secret/***
+remote:
+To https://github.com/octo-org/web.git
+::error:: ! [remote rejected] main -> main (push declined due to repository rule violations)
+::error::error: failed to push some refs to 'https://github.com/octo-org/web.git'`;
+
+const amend = `# The secret is in the latest commit: remove it, then rewrite that commit
+git rm --cached config/settings.yml      # or edit the file and read the value from an env var
+echo "config/settings.yml" >> .gitignore
+git commit --amend --all --no-edit
+git push origin main
+
+# The secret is further back: rewrite from the commit before it
+git rebase -i 8728dbe67~1                 # mark 8728dbe67 as "edit", remove the secret, continue`;
+
+const lifecycle = `
+stateDiagram-v2
+  direction LR
+  [*] --> Open: found in history or fix-later bypass
+  [*] --> Closed: test or false-positive bypass
+  Open --> Closed: closed with a reason
+  Closed --> Open: reopened
+  class Open open
+  class Closed dismissed
+`;
+
+const excludes = `# Close alerts and skip push protection for these paths.
+# Keep it short and explain each entry — every line is a blind spot.
+paths-ignore:
+  - "docs/examples/**"        # fake keys used in the tutorials
+  - "test/fixtures/*.json"    # generated fixtures, no real credentials`;
+
+const pattern = `octo_live_[A-Za-z0-9]{32}`;
+
+const delegated = `
+flowchart LR
+  DEV["Developer pushes<br/>a secret"] --> BLOCK["Push blocked"]
+  BLOCK --> REQ["Requests a bypass<br/>with a comment"]
+  REQ --> REV["Reviewer on the<br/>bypass list"]
+  REV --> OK["Approved:<br/>push allowed"]:::control
+  REV --> NO["Denied:<br/>remove the secret"]:::sink
+`;
+---
+
+<NoteLayout
+  slug="skill-2-secret-protection"
+  description="GH-500 Skill 2, Configure and use Secret Protection (formerly secret scanning): enabling secret scanning at repository, organisation and enterprise level, public against private behaviour, push protection and its bypass reasons, push protection for users, validity checks and metadata, the alert lifecycle and close reasons, remediating a leaked secret, delegated bypass and dismissal, alert recipients, secret_scanning.yml exclusions and custom patterns."
+  intro="A leaked credential is the one security problem a code change cannot fix: it is valid until someone revokes it, and it lives in every clone. Secret Protection is about finding secrets, stopping new ones at the push, and making sure the ones already out are revoked — not just closed."
+>
+  <Callout type="rename" title="Secret scanning is now Secret Protection">
+    <p>
+      The skill was called "Configure and use secret scanning". <strong>GitHub Secret Protection</strong> is the product
+      (since April 2025) that bundles <strong>secret scanning</strong>, <strong>push protection</strong>, validity checks,
+      custom patterns, AI-detected secrets and the delegated controls. "Secret scanning" is still the feature's name in
+      settings, alerts and the API.
+    </p>
+  </Callout>
+
+  <!-- ================================================================= -->
+  <h2 id="enable-and-configure">Enable and configure Secret Protection</h2>
+
+  <h3 id="enable-at-repository-and-organization-level">Enable at repository and organisation level</h3>
+  <p>
+    <strong>Repository:</strong> <strong>Settings → Advanced Security</strong>, then enable <strong>Secret
+    Protection</strong> (secret scanning) and, under it, <strong>Push protection</strong>. Repository administrators,
+    organisation owners and security managers can do this. On a private repository the organisation must have Secret
+    Protection licences available.
+  </p>
+  <p>
+    <strong>Organisation:</strong> don't flip repositories one by one. Create or pick a <strong>security
+    configuration</strong> (<strong>Settings → Advanced Security → Configurations</strong>) — the GitHub-recommended one
+    turns on secret scanning and push protection — apply it to existing repositories and set it as the default for new
+    ones. Organisation-wide behaviour that is not per repository, such as a <strong>custom link shown when a push is
+    blocked</strong>, lives in <strong>Global settings</strong>. <strong>Enterprise</strong> owners do the same under
+    <strong>Policies → Advanced Security</strong>.
+  </p>
+  <Callout type="exam" title="The order matters">
+    <p>
+      Push protection is a setting <em>of</em> secret scanning: a repository cannot have repository-level push protection
+      without Secret Protection enabled. Expect "enable push protection" answers that skip that step to be wrong.
+    </p>
+  </Callout>
+
+  <h3 id="settings-and-feature-availability">Settings and feature availability</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Setting</th><th>What it does</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Secret scanning (alerts)</strong></td><td>Scans the full Git history of every branch, plus issues, pull requests, discussions and wikis, and raises alerts. New patterns trigger a rescan.</td></tr>
+        <tr><td><strong>Push protection</strong></td><td>Blocks pushes, web commits, file uploads and API writes that contain supported secrets.</td></tr>
+        <tr><td><strong>Validity checks</strong></td><td>Asks the provider whether a found partner secret still works.</td></tr>
+        <tr><td><strong>Extended metadata checks</strong> (preview)</td><td>Adds owner and scope details from the provider, where it shares them. Needs validity checks.</td></tr>
+        <tr><td><strong>Non-provider (generic) patterns</strong></td><td>Opt in to private keys, connection strings, HTTP basic-auth headers and generic API keys. Noisier, so listed apart.</td></tr>
+        <tr><td><strong>AI-detected secrets</strong></td><td>Uses AI to find unstructured passwords that no regular expression can describe. Push protection for them is in preview and consumes Secret Protection AI credits.</td></tr>
+        <tr><td><strong>Custom patterns</strong></td><td>Your own regular expressions, at repository, organisation or enterprise level.</td></tr>
+        <tr><td><strong>Delegated bypass</strong></td><td>Only a bypass list may approve pushes that contain secrets.</td></tr>
+        <tr><td><strong>Delegated alert dismissal</strong></td><td>"Prevent direct alert dismissals": closing an alert becomes a request that a reviewer approves.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="public-versus-private-behaviour">Public against private and enterprise repositories</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th></th><th>Public repository</th><th>Private / internal repository</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Secret scanning alerts and push protection</strong></td><td>Free</td><td>Secret Protection</td></tr>
+        <tr><td><strong>Validity checks, custom patterns, AI detection, delegated controls</strong></td><td>Secret Protection</td><td>Secret Protection</td></tr>
+        <tr><td><strong>Partner program</strong></td><td>Leaked partner secrets are also <strong>reported to the provider</strong>, who may revoke them; GitHub <strong>revokes leaked GitHub personal access tokens</strong> itself</td><td>Not reported automatically — use <strong>Report leak</strong> on a GitHub PAT alert</td></tr>
+        <tr><td><strong>Push protection for users</strong></td><td>On by default for every account: stops <em>you</em> pushing supported secrets to <em>any</em> public repository</td><td>Not applicable</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Private repositories in a <strong>personal account</strong> can only use Secret Protection on GitHub Enterprise Cloud
+    with Enterprise Managed Users, or on GitHub Enterprise Server with a licence.
+  </p>
+
+  <!-- ================================================================= -->
+  <h2 id="prevent-secret-exposure">Prevent secret exposure</h2>
+
+  <h3 id="push-protection">Push protection: stopping secrets at the source</h3>
+  <p>
+    Secret scanning finds secrets that are <em>already</em> in the repository — and in every clone and fork, so the damage
+    is done. <strong>Push protection</strong> runs the same high-confidence patterns <strong>synchronously</strong>, as
+    the push is received, and rejects it before the secret lands. It covers command-line pushes, commits made in the web
+    editor, file uploads and REST API writes (and, for partner patterns on public repositories, the GitHub MCP server).
+  </p>
+  <CodeBlock lang="terminal" title="git push origin main" code={blockedPush} />
+  <p>
+    The developer has two ways forward. The right one, almost always, is to <strong>remove the secret from the commits
+    being pushed</strong> — not just from the latest file version, because every commit in the push is scanned:
+  </p>
+  <CodeBlock lang="bash" label="shell" code={amend} />
+  <p>
+    The other is to <strong>bypass</strong>: follow the URL, pick a reason, and push again within <strong>three
+    hours</strong>. Only the user who made the push can bypass it.
+  </p>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Bypass reason</th><th>Resulting alert</th></tr></thead>
+      <tbody>
+        <tr><td><strong>It's used in tests</strong></td><td><AlertState state="closed" />, resolved as used in tests</td></tr>
+        <tr><td><strong>It's a false positive</strong></td><td><AlertState state="closed" />, resolved as false positive</td></tr>
+        <tr><td><strong>I'll fix it later</strong></td><td><AlertState state="open" /> — someone still has to revoke it</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Every bypass is recorded in the <strong>audit log</strong>, and owners, security managers and repository admins who
+    watch the repository are emailed. The security overview's secret scanning view shows which secret types are blocked
+    and who bypasses most.
+  </p>
+  <Callout type="note" title="Push protection for users">
+    <p>
+      Separate from the repository setting, <strong>push protection for users</strong> is on by default for every account
+      on GitHub.com and protects pushes to <strong>public</strong> repositories, even ones without secret scanning. A user
+      can switch it off in their own settings. A bypass under user-level push protection creates <strong>no alert</strong>
+      unless the repository also has push protection enabled.
+    </p>
+  </Callout>
+
+  <h3 id="validity-checks-and-prioritised-alerting">Validity checks and prioritised alerting</h3>
+  <p>
+    Not every found secret is equally urgent. With <strong>validity checks</strong> enabled, GitHub periodically sends
+    partner secrets to their issuer — using low-impact, read-only calls — and labels each alert:
+  </p>
+  <ul>
+    <li><code>active</code> — the secret works. <strong>Revoke it now.</strong></li>
+    <li><code>inactive</code> — revoked or expired. Close the alert as revoked once you have checked nothing still depends on it.</li>
+    <li><code>unknown</code> — the provider does not support checks, or the check failed. Treat as active.</li>
+  </ul>
+  <p>
+    You can also run an <strong>on-demand</strong> check from the alert. <strong>Extended metadata checks</strong> add who
+    owns the secret and what it can reach. Labels such as <strong>publicly leaked</strong> (the same secret was found in
+    a public location) and <strong>multi-repository</strong> (it appears in several of your repositories) push an alert
+    up the queue. The alert list separates <strong>high-confidence</strong> alerts (partner and custom patterns) from the
+    noisier <strong>generic</strong> ones (non-provider patterns and AI detections), and filters on validity, so a team can
+    start with <code>validity:active</code>.
+  </p>
+
+  <!-- ================================================================= -->
+  <h2 id="manage-and-respond">Manage and respond to Secret Protection alerts</h2>
+
+  <h3 id="alert-lifecycle">The alert lifecycle</h3>
+  <Mermaid
+    code={lifecycle}
+    caption="A secret scanning alert's life. Most alerts open when history is scanned; push protection bypasses open or close one depending on the reason. Closing always records a reason, and any closed alert can be reopened. Paths listed in secret_scanning.yml close as 'ignored by configuration'."
+  />
+  <ul>
+    <li><strong>Creation:</strong> a scan of history, a new pattern rolled out by GitHub, a bypassed push, or a secret posted in an issue or PR comment.</li>
+    <li><strong>Status:</strong> secret scanning alerts are <strong>open</strong> or <strong>closed</strong> — there is no "fixed": removing a secret from the current files does not resolve it, because it is still in history.</li>
+    <li><strong>Close reasons:</strong> <strong>Revoked</strong>, <strong>False positive</strong>, <strong>Used in tests</strong>, <strong>Won't fix</strong>, each with an optional comment. GitHub also closes alerts itself: <em>ignored by configuration</em> (secret_scanning.yml), and when a custom pattern is edited or deleted.</li>
+    <li><strong>Locations:</strong> one alert per secret; a reappearance adds a new location rather than a new alert.</li>
+  </ul>
+
+  <h3 id="respond-and-remediate">Respond to an alert and remediate</h3>
+  <p>GitHub's remediation guide puts revocation in the middle, not at the end:</p>
+  <ol class="steps">
+    <li><strong>Assess:</strong> what is it, is it valid, where is it, was the repository ever public, how long was it exposed?</li>
+    <li><strong>Notify</strong> the secret's owner and the repository admins.</li>
+    <li><strong>Revoke</strong> the secret with the provider — the single most important step — and generate a replacement.</li>
+    <li><strong>Update</strong> every service that used it; store the new one in a secret manager or Actions secrets, never in code.</li>
+    <li><strong>Investigate</strong> the provider's and GitHub's audit logs for use of the secret while it was exposed.</li>
+    <li><strong>Clean history</strong> if your obligations require it — a force-push rewrite that every clone must follow; weigh it carefully.</li>
+    <li><strong>Close</strong> the alert as <strong>Revoked</strong> and record the incident.</li>
+    <li><strong>Prevent</strong> the next one: push protection on, push protection for users on, delegated bypass for trusted reviewers.</li>
+  </ol>
+
+  <h3 id="dismissing-secret-alerts">Dismissing or ignoring secret alerts</h3>
+  <p>
+    Closing an alert changes nothing about the credential. <em>False positive</em> and <em>used in tests</em> are fine
+    when true; <em>won't fix</em> on an <code>active</code> secret is an accepted breach. Good practice:
+  </p>
+  <ul>
+    <li>check validity before closing, and <strong>revoke before closing</strong> anything that was ever real;</li>
+    <li>write a comment a later auditor can understand;</li>
+    <li>turn on <strong>delegated alert dismissal</strong> so closing is reviewed, not unilateral;</li>
+    <li>prefer a narrow <code>secret_scanning.yml</code> exclusion to dismissing the same test fixture again and again.</li>
+  </ul>
+
+  <!-- ================================================================= -->
+  <h2 id="access-policies-customization">Control access, policies and customisation</h2>
+
+  <h3 id="role-based-and-delegated-bypass">Role-based and delegated bypass</h3>
+  <p>
+    By default <strong>any contributor who is blocked can bypass</strong> push protection by choosing a reason. With
+    <strong>delegated bypass</strong>, only people on a <strong>bypass list</strong> can — everyone else must
+    <strong>request</strong> a bypass and wait for review.
+  </p>
+  <Mermaid
+    code={delegated}
+    caption="Delegated bypass. The contributor asks, a reviewer decides. An approved request also covers later pushes of the same secret; a request nobody acts on expires after seven days."
+  />
+  <ul>
+    <li><strong>Where:</strong> repository (<em>Settings → Advanced Security → Push protection → Who can bypass push protection</em>), organisation (a security configuration's <strong>Bypass privileges</strong>), or enterprise. A higher level, once set, disables the setting below it.</li>
+    <li><strong>Who can be on the list:</strong> roles, teams (not secret teams) and custom roles. Organisation owners and security managers can always bypass, as can anyone with a custom organisation role that includes <strong>"Review and manage secret scanning bypass requests"</strong>.</li>
+    <li><strong>Exemptions:</strong> an actor marked <em>exempt</em> skips push protection entirely — meant for trusted automation such as migration bots, and a leak risk if overused.</li>
+    <li><strong>Requests:</strong> the contributor adds a comment; reviewers approve or deny; the contributor is emailed the decision. Requests expire after <strong>7 days</strong>.</li>
+  </ul>
+  <p>
+    <strong>Delegated alert dismissal</strong> applies the same idea to closing secret scanning (and code scanning)
+    alerts: with direct dismissals prevented, a contributor submits a dismissal request with a reason, and someone with the
+    right to review it — an owner, a security manager or a custom role — approves or rejects it.
+  </p>
+
+  <h3 id="alert-recipients-and-exclusions">Alert recipients and exclusions</h3>
+  <p>
+    New secret alerts notify the people who can see them — repository admins, security managers, owners and anyone
+    granted alert access — according to their <strong>watch settings</strong> (all activity, or the "security alerts"
+    custom watch) and notification preferences, and the <strong>author of the commit</strong> that introduced the secret.
+    To widen the audience without making people admins, grant alert access in the repository's <strong>Advanced
+    Security</strong> settings, or give them the security manager or a custom role.
+  </p>
+  <p>
+    <strong>Exclusions</strong> live in a file at exactly <code>.github/secret_scanning.yml</code>, under
+    <code>paths-ignore</code>, using the same glob syntax as GitHub Actions. Matching alerts are closed as
+    <strong>ignored by configuration</strong>, the paths are also <strong>excluded from push protection</strong>, and no
+    webhook fires. Only the first <strong>1,000 entries</strong> count, and a file over <strong>1 MB</strong> is ignored
+    entirely.
+  </p>
+  <CodeBlock file=".github/secret_scanning.yml" code={excludes} />
+
+  <h3 id="custom-patterns">Create and manage custom patterns</h3>
+  <p>
+    Partner patterns cover public token formats. Your internal API keys, licence keys and connection strings need
+    <strong>custom patterns</strong>: regular expressions defined at <strong>repository</strong> (up to 100),
+    <strong>organisation</strong> or <strong>enterprise</strong> level (up to 500 each). The engine is
+    <strong>Hyperscan</strong>, a subset of PCRE — no option modifiers.
+  </p>
+  <CodeBlock lang="regexp" label="secret format" code={pattern} />
+  <dl class="terms">
+    <dt>Pattern name and secret format</dt>
+    <dd>Required. The format is the regular expression for the secret itself.</dd>
+    <dt>More options: before secret, after secret</dt>
+    <dd>What must surround the match. Defaults: <code>\A|[^0-9A-Za-z]</code> before and <code>\z|[^0-9A-Za-z]</code> after, so a match is not part of a longer string.</dd>
+    <dt>Additional match requirements</dt>
+    <dd>Extra expressions the secret <em>must</em> or <em>must not</em> match — for example "must contain a digit" — to cut false positives.</dd>
+    <dt>Test string</dt>
+    <dd>Sample text to check the pattern before saving.</dd>
+  </dl>
+  <ol class="steps">
+    <li><strong>Save and dry run.</strong> Runs the pattern without creating alerts and shows up to <strong>1,000</strong> sample results — across the repository, or at organisation level across all repositories or up to 10 selected ones.</li>
+    <li><strong>Publish pattern.</strong> Alerts are created from then on, including from a scan of existing history.</li>
+    <li><strong>Enable push protection</strong> for the pattern — a button that appears only after publishing.</li>
+    <li><strong>Edit</strong> with "Publish changes": alerts from the previous version are closed. <strong>Remove</strong>: GitHub asks whether to close or keep the existing alerts.</li>
+  </ol>
+  <p>
+    If you cannot write the expression, <strong>Generate with AI</strong> on the new-pattern form takes a description and
+    examples and suggests one — no Copilot licence needed, but the organisation needs Secret Protection. Custom patterns do
+    <strong>not</strong> get validity checks; only partner patterns can be verified with the issuer.
+  </p>
+  <Callout type="caution" title="Never paste a live secret into a test string">
+    <p>
+      Test strings, dry runs and documentation are text too. Use an invented token in the same shape — as the
+      <code>octo_live_</code> example above does — not a real one with a few characters changed.
+    </p>
+  </Callout>
+
+  <Callout type="exam" title="Traps on this skill">
+    <ul>
+      <li>Secret scanning alerts have <strong>no "fixed" state</strong>; deleting the file does not resolve them.</li>
+      <li>"I'll fix it later" leaves an <strong>open</strong> alert; the other two bypass reasons close it.</li>
+      <li><code>secret_scanning.yml</code> also switches push protection <strong>off</strong> for those paths.</li>
+      <li>Validity checks work for <strong>partner</strong> patterns only.</li>
+      <li>Push protection for <strong>users</strong> protects public repositories and creates no alert on its own. More in <a href={href('exam-tips')}>Exam tips</a>.</li>
+    </ul>
+  </Callout>
+</NoteLayout>

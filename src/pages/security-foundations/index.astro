@@ -1,0 +1,205 @@
+---
+import NoteLayout from '../../layouts/NoteLayout.astro';
+import AlertState from '../../components/AlertState.astro';
+import Callout from '../../components/Callout.astro';
+import Mermaid from '../../components/Mermaid.astro';
+import Severity from '../../components/Severity.astro';
+import { href } from '../../lib/urls';
+
+const advisoryFlow = `
+flowchart LR
+  FIND["Flaw found<br/>in a package"] --> CVE["CVE from<br/>a CNA"]
+  CVE --> GHSA["Advisory Database<br/>GHSA · CVSS · EPSS"]
+  GHSA --> ALERT["Dependabot alert<br/>where the graph matches"]
+  ALERT --> PR["Security update<br/>pull request"]
+`;
+
+const taint = `
+flowchart TB
+  SRC["Source<br/>req.query.name"]:::source --> S1["Step<br/>const name = …"]:::step
+  S1 --> S2["Step<br/>template string"]:::step
+  S2 --> SINK["Sink<br/>res.send(…)"]:::sink
+`;
+---
+
+<NoteLayout
+  slug="security-foundations"
+  description="GH-500 foundations: the vocabulary every question assumes — CVE, CWE, GHSA, CVSS, EPSS, SARIF, SBOM, sources and sinks — where each GitHub security feature lives in the Security and quality tab and in settings, the alert anatomy, who is who, and the renames between older material and the July 2026 exam."
+  intro="Before the skills, the words. GH-500 questions assume you can read an advisory, an alert and a settings page without stopping to decode them. This page is the glossary, the map of where everything lives, and the translation table for the names that moved."
+>
+  <!-- ================================================================= -->
+  <h2 id="the-vocabulary">The vocabulary</h2>
+  <p>
+    Every skill page uses these terms without stopping to define them. The ones in the first half describe
+    <strong>problems</strong>; the second half describes the <strong>formats and mechanics</strong> GitHub uses to find
+    and report them.
+  </p>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Term</th><th>What it is</th><th>Where you meet it</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Vulnerability</strong></td><td>A specific, exploitable flaw in a specific product or version.</td><td>Advisories, Dependabot alerts</td></tr>
+        <tr><td><strong>CVE</strong></td><td>Common Vulnerabilities and Exposures — a public identifier for one vulnerability (<code>CVE-2021-44228</code>), assigned by a CVE Numbering Authority (CNA). GitHub is a CNA.</td><td>Advisories, alert filters, auto-triage rules</td></tr>
+        <tr><td><strong>CWE</strong></td><td>Common Weakness Enumeration — a <em>category</em> of flaw (<code>CWE-79</code>, cross-site scripting). Many CVEs share one CWE.</td><td>Advisories, code scanning rule tags, query suites</td></tr>
+        <tr><td><strong>GHSA</strong></td><td>GitHub Security Advisory identifier (<code>GHSA-xxxx-xxxx-xxxx</code>). Every advisory in the GitHub Advisory Database has one, with or without a CVE.</td><td>Advisory Database, Dependabot alerts, <code>allow-ghsas</code></td></tr>
+        <tr><td><strong>CVSS</strong></td><td>Common Vulnerability Scoring System — a 0–10 severity score built from base metrics (attack vector, complexity, privileges, impact…).</td><td>Advisory severity, code scanning security severity</td></tr>
+        <tr><td><strong>EPSS</strong></td><td>Exploit Prediction Scoring System — the probability (0–100%) that a CVE is exploited in the next 30 days, from FIRST, updated daily, with a percentile.</td><td>Dependabot alerts: sort, filter, auto-triage</td></tr>
+        <tr><td><strong>Secret</strong></td><td>A credential: token, key, password or connection string. Leaked in code, it is valid until revoked.</td><td>Secret scanning, push protection</td></tr>
+        <tr><td><strong>Source, sink, taint</strong></td><td>Where untrusted data enters (source), where it does damage (sink), and the flow between them (taint tracking).</td><td>CodeQL dataflow paths</td></tr>
+        <tr><td><strong>Manifest / lockfile</strong></td><td>The declared dependencies (<code>package.json</code>) and the resolved versions (<code>package-lock.json</code>). Lockfiles reveal transitive dependencies.</td><td>Dependency graph, dependency review</td></tr>
+        <tr><td><strong>Direct / transitive</strong></td><td>A dependency you declare, or one pulled in by another dependency.</td><td>Dependabot alerts (<code>relationship:</code> filter)</td></tr>
+        <tr><td><strong>SBOM</strong></td><td>Software Bill of Materials — a machine-readable inventory of every component. GitHub exports <strong>SPDX</strong>; CycloneDX is the other common format.</td><td>Dependency graph export, REST API</td></tr>
+        <tr><td><strong>SARIF</strong></td><td>Static Analysis Results Interchange Format, an OASIS JSON standard. Code scanning accepts <strong>SARIF 2.1.0</strong> from any tool.</td><td>Code scanning uploads</td></tr>
+        <tr><td><strong>CodeQL</strong></td><td>GitHub's semantic analysis engine: it builds a database from your code and runs QL queries against it.</td><td>Code Security, code scanning</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="from-vulnerability-to-alert">From a vulnerability to an alert</h3>
+  <p>
+    Supply-chain questions follow one pipeline. Somebody finds a flaw in a package; a CNA assigns a CVE; GitHub's curators
+    publish a <strong>reviewed advisory</strong> in the Advisory Database with a GHSA ID, CVSS score, affected versions and
+    CWEs; GitHub matches it against every repository's <strong>dependency graph</strong>; matching repositories get a
+    <strong>Dependabot alert</strong>; and, if security updates are on and a patched version exists, Dependabot opens a
+    pull request.
+  </p>
+  <Mermaid
+    code={advisoryFlow}
+    caption="The advisory pipeline. Only GitHub-reviewed advisories (and malware advisories, where enabled) produce Dependabot alerts — an unreviewed advisory sits in the database without alerting anyone."
+  />
+
+  <h3 id="sources-and-sinks">Sources and sinks</h3>
+  <p>
+    Code-scanning questions follow another. CodeQL marks where untrusted input enters — an HTTP parameter, a file, an
+    environment variable — as a <strong>source</strong>, and the dangerous operations — a SQL query, a shell command, an
+    HTML response — as <strong>sinks</strong>. An alert means it found a path from one to the other with no
+    <strong>sanitizer</strong> in between. The alert page's <strong>Show paths</strong> lists every step.
+  </p>
+  <Mermaid
+    code={taint}
+    caption="A dataflow path as code scanning lists it: the source (blue border), the steps it passes through (grey) and the sink (red). A sanitizer — escaping, validation, a parameterised query — on any step breaks the path, and the alert goes away."
+  />
+
+  <!-- ================================================================= -->
+  <h2 id="where-everything-lives">Where everything lives</h2>
+  <p>
+    Many questions are really "where would you go to…". Learn the map: alerts live in the <strong>Security and
+    quality</strong> tab, switches live in <strong>Settings → Advanced Security</strong>, and the inventory lives in
+    <strong>Insights → Dependency graph</strong>. At organisation and enterprise level the same split holds.
+  </p>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Level</th><th>Alerts and reporting</th><th>Switches and policy</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><strong>Repository</strong></td>
+          <td><strong>Security and quality</strong> tab: security policy, advisories, Dependabot, code scanning and secret scanning alert lists. <strong>Insights → Dependency graph</strong>: dependencies, dependents, <strong>Export SBOM</strong>.</td>
+          <td><strong>Settings → Advanced Security</strong>: dependency graph, Dependabot, code scanning setup, secret scanning and push protection, private vulnerability reporting, Dependabot rules. <strong>Settings → Rules</strong>: rulesets.</td>
+        </tr>
+        <tr>
+          <td><strong>Organisation</strong></td>
+          <td><strong>Security and quality</strong> tab: security overview (overview, risk, coverage, assessments, campaigns, enablement, per-tool views) and campaigns.</td>
+          <td><strong>Settings → Advanced Security</strong>: <strong>Configurations</strong> (security configurations) and <strong>Global settings</strong>; custom patterns; security manager and custom roles.</td>
+        </tr>
+        <tr>
+          <td><strong>Enterprise</strong></td>
+          <td><strong>Security and quality</strong>: the overview dashboard aggregated across organisations.</td>
+          <td><strong>Policies → Advanced Security</strong>: enterprise configurations, licence policy, custom patterns, push protection.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <Callout type="note" title="If you cannot see the tab">
+    <p>
+      On narrow windows GitHub moves overflowing tabs into a <strong>…</strong> menu, and the Security and quality tab only
+      shows alert lists to people allowed to see them. A question that says "a developer cannot see secret scanning
+      alerts" is usually about <strong>access</strong>, not about the feature being off — see
+      <a href={`${href('skill-6-administration')}#roles-and-permissions`}>roles and permissions</a>.
+    </p>
+  </Callout>
+
+  <!-- ================================================================= -->
+  <h2 id="alert-anatomy">Alert anatomy</h2>
+  <p>
+    All three alert types share a shape: a <strong>state</strong>, a <strong>severity</strong>, a
+    <strong>location</strong>, the <strong>rule or advisory</strong> that raised it, an optional <strong>assignee</strong>,
+    and a <strong>timeline</strong> that records who changed what and why. These notes draw states and severities the way
+    GitHub does.
+  </p>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>State</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><AlertState state="open" /></td><td>Raised and not resolved. The only state that can be dismissed.</td></tr>
+        <tr><td><AlertState state="fixed" /></td><td>The vulnerable code or dependency is gone from the scanned branch. GitHub sets this itself; you cannot "fix" by clicking.</td></tr>
+        <tr><td><AlertState state="dismissed" /></td><td>A person decided not to fix it, with a reason (and optionally a comment). Reopenable.</td></tr>
+        <tr><td><AlertState state="closed" /></td><td>Secret scanning's word for resolved: closed as revoked, false positive, used in tests or won't fix.</td></tr>
+        <tr><td><AlertState state="auto-dismissed" /></td><td>Closed by a Dependabot auto-triage rule rather than a person. Still listed, filterable and reopenable.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Severity has four steps, and GitHub colours them the same way everywhere: <Severity level="critical" />
+    <Severity level="high" /> <Severity level="moderate" /> <Severity level="low" />. The words differ by tool — the
+    Advisory Database and Dependabot say <em>Moderate</em>, code scanning's security severity says
+    <Severity level="medium" /> — and code scanning results that are not security issues use a separate scale:
+    <Severity level="error" /> <Severity level="warning" /> <Severity level="note" />.
+  </p>
+  <Callout type="exam" title="Fixed is not dismissed">
+    <p>
+      A <strong>dismissed</strong> alert still describes a real flaw that someone accepted; a <strong>fixed</strong> alert
+      describes one that is gone. Metrics in the security overview count them separately, campaigns only progress on
+      fixes, and only open alerts can be dismissed. Questions that ask how to "clear" an alert usually want the fix.
+    </p>
+  </Callout>
+
+  <!-- ================================================================= -->
+  <h2 id="who-is-who">Who is who</h2>
+  <p>
+    Questions about responsibility use five actors. The detail is on the
+    <a href={href('skill-6-administration')}>administration page</a>; the outline is enough to start.
+  </p>
+  <dl class="terms">
+    <dt>Developer (write access)</dt>
+    <dd>Sees and fixes code scanning and Dependabot alerts in the repositories they work in, and meets push protection when pushing. Does not see secret scanning alerts by default.</dd>
+    <dt>Repository administrator</dt>
+    <dd>Turns features on and off for one repository, sees every alert type, configures Dependabot rules and exclusions.</dd>
+    <dt>Security manager</dt>
+    <dd>An organisation role: read access to every repository, write access to every security alert, and the right to configure security features at organisation and repository level — without being an owner.</dd>
+    <dt>Organisation owner</dt>
+    <dd>Everything above, plus security configurations, custom patterns, roles and billing for the organisation.</dd>
+    <dt>Enterprise owner</dt>
+    <dd>Enterprise policies and configurations, licences across organisations, and the enterprise overview.</dd>
+  </dl>
+
+  <!-- ================================================================= -->
+  <h2 id="renames">Renames</h2>
+  <p>
+    Older Learn modules, blog posts and forum answers use the old names, and the study guide itself mixes them — its skill
+    titles carry "(formerly …)" while its documentation links still use the old wording. Read both as the same thing.
+  </p>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>You may read</th><th>Current name</th><th>Note</th></tr></thead>
+      <tbody>
+        <tr><td>GitHub Advanced Security (one product, one licence)</td><td><strong>GitHub Secret Protection</strong> and <strong>GitHub Code Security</strong></td><td>Split in April 2025; "GitHub Advanced Security" remains the umbrella and the exam's name</td></tr>
+        <tr><td>Secret scanning (as a skill area)</td><td><strong>Secret Protection</strong></td><td>"Secret scanning" is still the name of the feature inside it</td></tr>
+        <tr><td>Dependabot / Dependency Review (as a skill area)</td><td><strong>Supply chain security</strong></td><td>Dependabot and dependency review keep their names</td></tr>
+        <tr><td>Code Scanning with CodeQL (as a skill area)</td><td><strong>Code Security</strong></td><td>"Code scanning" is still the feature; CodeQL the engine</td></tr>
+        <tr><td>Security tab</td><td><strong>Security and quality</strong> tab</td><td>Same place, longer name; older screenshots and modules say "Security"</td></tr>
+        <tr><td>Settings → Code security and analysis</td><td><strong>Settings → Advanced Security</strong></td><td>Where repository-level switches live</td></tr>
+        <tr><td>Code scanning autofix</td><td><strong>Copilot Autofix</strong></td><td>Needs no Copilot licence</td></tr>
+        <tr><td>"Enable all" buttons in organisation settings</td><td><strong>Security configurations</strong></td><td>Named, reusable, enforceable sets of settings</td></tr>
+        <tr><td>Starter workflows (for CodeQL)</td><td><strong>Workflow templates</strong></td><td>Advanced setup starts from one</td></tr>
+        <tr><td>LGTM.com</td><td>Retired</td><td>CodeQL analysis moved into code scanning</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <Callout type="rename" title="One exam, three vocabularies">
+    <p>
+      Expect a question to say "GHAS licence" where the documentation now says "Code Security", or "secret scanning" where
+      the skills list says "Secret Protection". The exam was rewritten in July 2026; its item bank is not all new. When the
+      words disagree, answer the <em>capability</em> being asked about.
+    </p>
+  </Callout>
+</NoteLayout>

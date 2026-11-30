@@ -1,0 +1,41 @@
+---
+/**
+ * GitHub's severity Labels, in the colours GitHub gives them:
+ *
+ *   critical            danger red
+ *   high                Primer's `severe` orange — the one colour this
+ *                       signature adds to the palette
+ *   moderate / medium   attention yellow
+ *   low                 neutral grey
+ *
+ * Code scanning's non-security severities use the same scale shape:
+ *   error → danger red, warning → attention yellow, note → neutral grey.
+ *
+ * The word is always printed, so colour never carries the meaning alone. Each
+ * tool's own wording is kept on purpose: the Advisory Database and Dependabot
+ * say "Moderate", code scanning's security severity says "Medium" — the exam
+ * tests the difference, so the Label must not normalise it.
+ */
+export type Level = 'critical' | 'high' | 'moderate' | 'medium' | 'low' | 'error' | 'warning' | 'note';
+
+interface Props {
+  level: Level;
+  /** Optional score shown after the word, e.g. a CVSS base score. */
+  score?: string | number;
+}
+
+const { level, score } = Astro.props;
+const word = level.charAt(0).toUpperCase() + level.slice(1);
+const tone = {
+  critical: 'sev-critical',
+  error: 'sev-critical',
+  high: 'sev-high',
+  moderate: 'sev-moderate',
+  medium: 'sev-moderate',
+  warning: 'sev-moderate',
+  low: 'sev-low',
+  note: 'sev-low',
+}[level];
+---
+
+<span class:list={['sev', tone]}>{word}{score !== undefined && <span class="sev-score">{score}</span>}</span>

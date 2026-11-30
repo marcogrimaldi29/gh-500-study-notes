@@ -1,0 +1,270 @@
+---
+import NoteLayout from '../../layouts/NoteLayout.astro';
+import Callout from '../../components/Callout.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
+import Mermaid from '../../components/Mermaid.astro';
+import { href } from '../../lib/urls';
+
+const levels = `
+flowchart TB
+  subgraph ENT["Enterprise"]
+    direction TB
+    EP["Policies: which products,<br/>who may enable them"]
+    subgraph ORG["Organisation"]
+      direction TB
+      OC["Security configurations<br/>global settings · rulesets"]
+      subgraph REPO["Repository"]
+        RS["Settings → Advanced Security<br/>where not enforced"]
+      end
+      OC ~~~ REPO
+    end
+    EP ~~~ ORG
+  end
+`;
+
+const inheritance = `
+flowchart LR
+  EC["Enterprise configuration"] --> ORGS["Available to every<br/>organisation"]
+  OCFG["Organisation configuration"] --> NEW["Default for new repositories<br/>public · private and internal · all"]
+  OCFG --> EXIST["Applied to existing<br/>repositories"]
+  EXIST --> ENF["Enforced: admins cannot<br/>change those features"]:::control
+  ORGS --> EXIST
+`;
+
+const templateYml = `name: CodeQL (approved)
+
+on:
+  push:
+    branches: [$default-branch]
+  pull_request:
+    branches: [$default-branch]
+  schedule:
+    - cron: "17 2 * * 1"
+
+jobs:
+  analyze:
+    uses: octo-org/security-workflows/.github/workflows/codeql.yml@v3
+    permissions:
+      security-events: write
+      packages: read
+      actions: read
+      contents: read`;
+
+const templateProps = `{
+  "name": "CodeQL (approved)",
+  "description": "The security team's CodeQL analysis: extended queries, our model packs, weekly rescans.",
+  "iconName": "codeql",
+  "categories": ["Code Scanning", "JavaScript", "Java"]
+}`;
+
+const apiCalls = `# Create a configuration, attach it to selected repositories, make it the default for new ones
+gh api -X POST orgs/octo-org/code-security/configurations \\
+  -f name="Production baseline" -f description="Push protection, default setup, Dependabot" \\
+  -f secret_scanning=enabled -f secret_scanning_push_protection=enabled \\
+  -f code_scanning_default_setup=enabled -f dependabot_alerts=enabled -f enforcement=enforced
+gh api -X POST orgs/octo-org/code-security/configurations/17/attach \\
+  -f scope=selected -F "selected_repository_ids[]=1296269"
+gh api -X PUT orgs/octo-org/code-security/configurations/17/defaults -f default_for_new_repos=all
+
+# Turn on CodeQL default setup for one repository with the extended suite
+gh api -X PATCH repos/octo-org/web/code-scanning/default-setup -f state=configured -f query_suite=extended`;
+---
+
+<NoteLayout
+  slug="skill-6-administration"
+  description="GH-500 Skill 6, GitHub Security suites administration: rolling out Secret Protection, Code Security and supply chain security at enterprise, organisation and repository level, GitHub Enterprise Cloud against Server, security configurations, defaults and inheritance, enterprise policies and rulesets, enforcement and bypass, the administrator, security manager and developer roles, alert permissions, default and approved CodeQL workflows, and the REST APIs for governance at scale."
+  intro="One repository is a settings page; a thousand repositories are a programme. Administration is about turning the right features on everywhere, keeping them on, giving each role exactly the access it needs, standardising how CodeQL runs, and automating all of it through the API."
+>
+  <Callout type="note" title="Two bullets, listed twice">
+    <p>
+      The study guide lists "Enable and configure default or approved custom CodeQL workflows" and "Understand APIs and
+      automation methods…" under both <em>Define governance, access, and Code Security workflows</em> and <em>Manage CodeQL
+      and security automation</em>. They are covered once, in the last two sections of this page.
+    </p>
+  </Callout>
+
+  <!-- ================================================================= -->
+  <h2 id="roll-out-at-scale">Roll out and manage security features at scale</h2>
+
+  <h3 id="enterprise-organization-repository">Enable at enterprise, organisation and repository level</h3>
+  <Mermaid
+    code={levels}
+    caption="Each level sets the frame for the one inside it: the enterprise decides which products organisations may use, the organisation decides which features its repositories get and whether they are enforced, and a repository admin decides only what is left open."
+  />
+  <ol class="steps">
+    <li><strong>Enterprise</strong> (<strong>Policies → Advanced Security</strong>): allow or restrict Secret Protection and Code Security for organisations, define enterprise-wide security configurations and custom patterns, and see the enterprise overview.</li>
+    <li><strong>Organisation</strong> (<strong>Settings → Advanced Security → Configurations</strong>): apply the <strong>GitHub-recommended</strong> configuration or a custom one to repositories, set defaults for new repositories, enforce them, and tune <strong>Global settings</strong>.</li>
+    <li><strong>Repository</strong> (<strong>Settings → Advanced Security</strong>): enable or adjust individual features where a configuration does not enforce them.</li>
+  </ol>
+  <p>
+    A sensible rollout starts with the free <strong>secret risk assessment</strong> and <strong>code security risk
+    assessment</strong>, pilots on a few high-risk repositories, watches the security overview's <strong>Coverage</strong>
+    and <strong>Enablement</strong> views, and plans licences: every repository you switch on can add <strong>active
+    committers</strong> (anyone who pushed to it in the last 90 days), and the configuration screen estimates the licences
+    an attachment will consume.
+  </p>
+
+  <h3 id="ghec-versus-ghes">GitHub Enterprise Cloud against GitHub Enterprise Server</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th></th><th>GitHub Enterprise Cloud</th><th>GitHub Enterprise Server</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Feature arrival</strong></td><td>Continuously</td><td>In the next feature release — 3.22 is the current one at the time of writing — so check that version's documentation</td></tr>
+        <tr><td><strong>Licensing</strong></td><td>Metered (per active committer, monthly) or volume</td><td>Volume licences; metered from 3.13 when connected to a Cloud enterprise with GitHub Connect</td></tr>
+        <tr><td><strong>Enabling</strong></td><td>Enterprise and organisation owners</td><td>A <strong>site administrator</strong> first enables the products for the instance, then owners enable them as on Cloud</td></tr>
+        <tr><td><strong>Code scanning</strong></td><td>GitHub-hosted runners; default setup</td><td>GitHub Actions with <strong>self-hosted runners</strong>, and the CodeQL action and bundle made available on the instance (synced from GitHub.com or through GitHub Connect); or the CodeQL CLI in external CI</td></tr>
+        <tr><td><strong>Dependabot</strong></td><td>Built in</td><td>Needs <strong>GitHub Connect</strong> to sync advisories, and Actions with self-hosted runners for update jobs</td></tr>
+        <tr><td><strong>Free tier for public repositories</strong></td><td>Yes, on GitHub.com</td><td>No: everything on the instance needs licences</td></tr>
+        <tr><td><strong>Push protection for users, partner program</strong></td><td>Yes</td><td>GitHub.com features — not on the instance</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ================================================================= -->
+  <h2 id="configure-features-and-defaults">Configure security features and defaults</h2>
+
+  <h3 id="enable-the-three-suites">Enable Code Security, Secret Protection and supply chain security</h3>
+  <p>A <strong>security configuration</strong> is a named set of switches grouped the way the exam groups the products:</p>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Group</th><th>Settings</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Secret Protection</strong></td><td>Secret scanning, validity checks, extended metadata, generic patterns, AI-detected secrets, push protection, bypass privileges, prevent direct alert dismissals</td></tr>
+        <tr><td><strong>Code Security</strong></td><td>CodeQL default setup (or "enabled with advanced setup allowed"), runner type (standard or labelled), prevent direct alert dismissals</td></tr>
+        <tr><td><strong>Dependency scanning</strong></td><td>Dependency graph, automatic dependency submission, Dependabot alerts, malware alerts, reachability, security updates, prevent direct alert dismissals</td></tr>
+        <tr><td><strong>Other</strong></td><td>Private vulnerability reporting</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Each setting can be <strong>enabled</strong>, <strong>disabled</strong> or <strong>not set</strong> (left to the
+    repository). The <strong>GitHub-recommended</strong> configuration enables the core of all three and cannot be edited;
+    copy it into a custom configuration to change anything.
+  </p>
+
+  <h3 id="defaults-and-inheritance">Default configurations and inheritance</h3>
+  <Mermaid
+    code={inheritance}
+    caption="How a configuration reaches repositories. An enterprise configuration is offered to every organisation; an organisation attaches it, or its own, to existing repositories and marks one as the default for new repositories by visibility. Enforcement locks the features it sets."
+  />
+  <ul>
+    <li><strong>Defaults</strong> apply only to repositories <strong>created after</strong> the default is set — choose <em>public</em>, <em>private and internal</em>, or <em>all repositories</em>. Repositories transferred in must be attached by hand.</li>
+    <li><strong>Enforcement</strong> ("block repository owners from changing features enabled or disabled by the configuration") locks only the features the configuration actually sets. An API call that tries to change an enforced feature appears to succeed and changes nothing.</li>
+    <li>A repository has <strong>one</strong> configuration at a time; attaching another replaces it. Enforcement can still break if something the feature needs — GitHub Actions, for default setup — is disabled on the repository.</li>
+    <li><strong>Global settings</strong> sit beside configurations and cover organisation-wide behaviour, such as Dependabot rules, the query suite recommendation for default setup and the message shown on a blocked push.</li>
+  </ul>
+
+  <!-- ================================================================= -->
+  <h2 id="governance-and-access">Define governance, access and Code Security workflows</h2>
+
+  <h3 id="policies-and-rulesets">Enterprise and organisation security policies and rulesets</h3>
+  <p>
+    <strong>Policies</strong> decide what may be used: whether organisations can enable each product, who may manage it,
+    and which configurations they inherit. <strong>Rulesets</strong> decide what may merge or be pushed, at repository,
+    organisation or enterprise level, targeting repositories by name or custom property:
+  </p>
+  <ul>
+    <li><strong>Require code scanning results</strong> — block a PR while a required tool has not finished or reports alerts at or above a chosen severity.</li>
+    <li><strong>Require status checks to pass</strong> — for example the dependency review action's check.</li>
+    <li><strong>Require secret scanning alerts are resolved</strong> (preview) — block a merge that introduces an open secret alert of selected types.</li>
+    <li><strong>Push rulesets</strong> — restrict file paths, extensions and sizes on private and internal repositories and their forks.</li>
+  </ul>
+
+  <h3 id="enforcement-bypass-exceptions">Enforcement boundaries, bypass permissions and exceptions</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Boundary</th><th>Exception mechanism</th></tr></thead>
+      <tbody>
+        <tr><td>Enforced security configuration</td><td>None at repository level — change it at the configuration's owner</td></tr>
+        <tr><td>Ruleset</td><td>Bypass list (repository roles, teams, GitHub Apps, Dependabot), in <em>always allow</em> or <em>for pull requests only</em> mode</td></tr>
+        <tr><td>Push protection</td><td>Delegated bypass list, review of bypass requests, exemptions for trusted automation</td></tr>
+        <tr><td>Alert dismissal</td><td>Delegated alert dismissal ("prevent direct alert dismissals")</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Every bypass, request and decision is written to the <strong>audit log</strong>, which is the evidence an auditor will
+    ask for.
+  </p>
+
+  <h3 id="roles-and-permissions">Administrator, security manager and developer roles</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Role</th><th>Security abilities</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Enterprise owner</strong></td><td>Enterprise policies and configurations, enterprise overview; repository detail only where also an organisation owner or security manager</td></tr>
+        <tr><td><strong>Organisation owner</strong></td><td>Everything in the organisation: configurations, global settings, custom patterns, roles, campaigns, overview</td></tr>
+        <tr><td><strong>Security manager</strong> (organisation role)</td><td>Read access to every repository; write access to every security alert; configure security features at organisation and repository level; create campaigns; see the whole overview — without owner rights over code or members</td></tr>
+        <tr><td><strong>Repository admin</strong></td><td>Enable features on the repository, see and manage all its alerts, Dependabot rules, exclusions, grant alert access</td></tr>
+        <tr><td><strong>Write / maintain</strong> (developer)</td><td>See and dismiss code scanning and Dependabot alerts; be assigned alerts; no secret scanning alerts by default</td></tr>
+        <tr><td><strong>Read / triage</strong></td><td>No security alert access</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    The security manager role is assigned by an owner to a <strong>member or a team</strong> (a team is easier to keep
+    current). Between these fixed roles sit <strong>custom roles</strong>: custom organisation roles and, on Enterprise
+    Cloud, custom repository roles built on read, triage, write or maintain, adding fine-grained permissions such as
+    <em>View secret scanning alerts</em>, <em>Dismiss, reopen, or assign secret scanning alerts</em>, <em>Dismiss or reopen
+    code scanning alerts</em>, <em>View Dependabot alerts</em> or <em>Review and manage secret scanning bypass
+    requests</em>.
+  </p>
+
+  <h3 id="alert-permissions">Permissions for managing and dismissing alerts</h3>
+  <ul>
+    <li><strong>Least privilege:</strong> give developers what they need to fix (write), give triagers a custom role that can dismiss, keep secret alert access narrow because the alert shows the secret.</li>
+    <li><strong>Grant access to alerts</strong> for individual people or teams in the repository's Advanced Security settings, rather than making them admins.</li>
+    <li><strong>Make dismissal reviewable</strong> with "prevent direct alert dismissals" in the configuration for each product.</li>
+    <li><strong>Security overview</strong> visibility follows the same rules: owners and security managers see everything; others see their repositories, filtered by what their role allows.</li>
+  </ul>
+
+  <h3 id="codeql-workflows">Default or approved custom CodeQL workflows</h3>
+  <p>
+    <strong>Default setup at scale</strong> is a configuration setting: enable it for every attached repository, choose
+    the runner type — standard GitHub-hosted, or <strong>labelled</strong> runners such as self-hosted ones carrying the
+    <code>code-scanning</code> label — and pick whether repositories that already have an advanced workflow may keep it
+    ("enabled with advanced setup allowed"). The organisation can recommend the extended query suite in global settings.
+  </p>
+  <p>
+    Where default setup cannot build the code, standardise on an <strong>approved custom workflow</strong>: publish it as
+    an organisation <strong>workflow template</strong> in the <code>.github</code> repository, ideally calling a central
+    <strong>reusable workflow</strong> owned by the security team, and require its check with a ruleset.
+  </p>
+  <CodeBlock file="workflow-templates/codeql-approved.yml" code={templateYml} />
+  <CodeBlock file="workflow-templates/codeql-approved.properties.json" lang="json" code={templateProps} />
+  <p>
+    <code>$default-branch</code> is replaced with the repository's default branch when a team uses the template. The
+    security team changes the reusable workflow once, and every repository that calls it follows.
+  </p>
+
+  <h3 id="apis-and-automation">APIs and automation for security at scale</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Task</th><th>REST endpoint</th></tr></thead>
+      <tbody>
+        <tr><td>Manage security configurations</td><td><code>POST /orgs/ORG/code-security/configurations</code>; <code>…/CONFIG_ID/attach</code>; <code>PUT …/CONFIG_ID/defaults</code> (enterprise equivalents under <code>/enterprises/ENTERPRISE/…</code>)</td></tr>
+        <tr><td>CodeQL default setup per repository</td><td><code>GET</code> / <code>PATCH /repos/OWNER/REPO/code-scanning/default-setup</code></td></tr>
+        <tr><td>Alerts across an organisation</td><td><code>GET /orgs/ORG/code-scanning/alerts</code>, <code>/orgs/ORG/secret-scanning/alerts</code>, <code>/orgs/ORG/dependabot/alerts</code></td></tr>
+        <tr><td>Dismiss or reopen one alert</td><td><code>PATCH</code> on the alert, with a state, reason and comment</td></tr>
+        <tr><td>Upload third-party results</td><td><code>POST /repos/OWNER/REPO/code-scanning/sarifs</code></td></tr>
+        <tr><td>Advisories and private reports</td><td><code>/repos/OWNER/REPO/security-advisories</code> (draft, publish, private fork, CVE request)</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <CodeBlock lang="bash" label="gh api" code={apiCalls} />
+  <p>
+    Around the API: <strong>webhooks</strong> (<code>security_and_analysis</code> when a feature is switched on or off,
+    plus the alert events) for event-driven automation; <strong>GraphQL</strong> for vulnerability-alert queries; a
+    <strong>GitHub App</strong> with fine-grained permissions rather than a personal token for long-running automation;
+    and the <strong>audit log</strong> (streamable to a SIEM on Enterprise Cloud) for evidence.
+  </p>
+
+  <Callout type="exam" title="Traps on this skill">
+    <ul>
+      <li>A default configuration does <strong>not</strong> touch existing repositories.</li>
+      <li>The security manager is an <strong>organisation</strong> role, granted to members or teams — it does not make anyone an owner.</li>
+      <li>On GitHub Enterprise Server, Dependabot needs <strong>GitHub Connect</strong>, and code scanning needs Actions with self-hosted runners or the CLI.</li>
+      <li>Configurations switch features on; <strong>rulesets</strong> decide what merges. More in <a href={href('exam-tips')}>Exam tips</a>.</li>
+    </ul>
+  </Callout>
+</NoteLayout>

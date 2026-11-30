@@ -1,0 +1,317 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import AlertDetails from '../components/AlertDetails.astro';
+import Callout from '../components/Callout.astro';
+import Mermaid from '../components/Mermaid.astro';
+import NavCard from '../components/NavCard.astro';
+import Sidebar from '../components/Sidebar.astro';
+import { PAGES, SITE, SKILL_PAGES } from '../data/site';
+import { absolute, asset, href } from '../lib/urls';
+
+// Foundations first, then the final-review pages, after the skill cards.
+const otherPages = PAGES.filter((p) => p.slug !== '' && p.group !== 'skills');
+
+const description = `Exam-focused study notes for Exam ${SITE.exam}: ${SITE.examTitle}. Aligned to the skills measured as of ${SITE.skillsMeasured}: Secret Protection, supply chain security, Code Security with CodeQL, security operations and administration, with real configuration samples and exam caveats.`;
+
+const schema = [
+  {
+    '@type': 'Course',
+    name: `Exam ${SITE.exam}: ${SITE.examTitle} — Study Notes`,
+    description,
+    url: absolute(SITE.origin, ''),
+    inLanguage: 'en',
+    provider: { '@type': 'Person', name: SITE.author.name, url: SITE.author.site },
+    teaches: SKILL_PAGES.map((p) => p.label),
+    hasCourseInstance: { '@type': 'CourseInstance', courseMode: 'online', courseWorkload: 'PT30H' },
+  },
+];
+
+// The stepped pixel base under the logo, echoing the shields on GitHub's
+// security pages: twelve columns of 6px blocks in blue, purple and green.
+const PROFILE = [1, 1, 2, 2, 3, 3, 3, 3, 2, 2, 1, 1];
+const pixels = PROFILE.flatMap((h, col) =>
+  Array.from({ length: h }, (_, row) => ({
+    x: col * 7,
+    y: 24 - (row + 1) * 7 - 1,
+    tone: row === 2 ? 'px-g' : (col + row) % 3 === 1 ? 'px-p' : 'px-b',
+  })),
+);
+
+// The one picture almost every GH-500 question sits on: which protection acts
+// at which stage of the software development lifecycle.
+const shiftLeft = `
+flowchart LR
+  CODE["Code<br/>IDE · Copilot"] --> PUSH["Push"]
+  PUSH --> PR["Pull request"]
+  PR --> MERGE["Merge to default"]
+  MERGE --> PROD["Production"]
+  PUSH -.- PP["Push protection<br/>blocks the secret"]:::control
+  PR -.- DR["Dependency review<br/>code scanning checks<br/>Copilot Autofix"]:::control
+  MERGE -.- AL["Dependabot alerts<br/>secret scanning alerts<br/>security campaigns"]:::control
+`;
+
+const journey = `
+flowchart TB
+  F["Security Foundations<br/>CVE · CWE · GHSA · SARIF"] --> S1["Skill 1 · Security suites<br/>15–20%"]
+  S1 --> S2["Skill 2 · Secret Protection<br/>15–20%"]
+  S1 --> S3["Skill 3 · Supply chain<br/>15–20%"]
+  S1 --> S4["Skill 4 · Code Security<br/>10–15%"]
+  S2 --> S5["Skill 5 · Security operations<br/>15–20%"]
+  S3 --> S5
+  S4 --> S5
+  S5 --> S6["Skill 6 · Administration<br/>10–15%"]
+  S6 --> REF["Configuration reference"]
+  REF --> TIPS["Exam tips and caveats"]
+`;
+
+const modules = [
+  {
+    title: 'Introduction to GitHub Advanced Security',
+    url: 'https://learn.microsoft.com/en-us/training/modules/introduction-github-advanced-security/',
+    maps: 'Foundations · Skill 1 · Skill 5',
+  },
+  {
+    title: 'Configure Dependabot security updates on your GitHub repo',
+    url: 'https://learn.microsoft.com/en-us/training/modules/configure-dependabot-security-updates-on-github-repo/',
+    maps: 'Skill 3',
+  },
+  {
+    title: 'Configure and use secret scanning in your GitHub repository',
+    url: 'https://learn.microsoft.com/en-us/training/modules/configure-use-secret-scanning-github-repository/',
+    maps: 'Skill 2',
+  },
+  {
+    title: 'Configure code scanning on GitHub',
+    url: 'https://learn.microsoft.com/en-us/training/modules/configure-code-scanning/',
+    maps: 'Skill 4',
+  },
+  {
+    title: 'Identify security vulnerabilities in your codebase by using CodeQL',
+    url: 'https://learn.microsoft.com/en-us/training/modules/codebase-representation-codeql/',
+    maps: 'Skill 4 · Skill 5',
+  },
+  {
+    title: 'Code scanning with GitHub CodeQL',
+    url: 'https://learn.microsoft.com/en-us/training/modules/code-scanning-with-github-codeql/',
+    maps: 'Skill 4',
+  },
+  {
+    title: 'GitHub administration for GitHub Advanced Security',
+    url: 'https://learn.microsoft.com/en-us/training/modules/github-administration-github-advanced-security/',
+    maps: 'Skill 6',
+  },
+  {
+    title: 'Manage sensitive data and security policies within GitHub',
+    url: 'https://learn.microsoft.com/en-us/training/modules/manage-sensitive-data-security-policies/',
+    maps: 'Skill 1 · Skill 2 · Skill 5',
+  },
+];
+
+const glance = [
+  { label: 'Exam code', value: SITE.exam },
+  { label: 'Minutes', value: SITE.facts.minutes },
+  { label: 'Passing score', value: SITE.facts.passing },
+  { label: 'Skill areas', value: SKILL_PAGES.length },
+  { label: 'Validity', value: SITE.facts.validity },
+  { label: 'Retake after', value: SITE.facts.retake },
+];
+---
+
+<BaseLayout
+  title={`${SITE.name} · ${SITE.examTitle}`}
+  description={description}
+  slug=""
+  ogType="website"
+  schema={schema}
+>
+  <div class="layout" data-sidebar="expanded" data-drawer="closed">
+    <Sidebar current="" />
+
+    {/* The home page shares the note pages' rail so navigation never changes
+        shape between them, but keeps a plain block flow: it has a hero rather
+        than a page header, and no section outline. */}
+    <main class="page page-home" id="main">
+      {/* The GH-300 / GH-900 hero, with the GH-500 signature: a monospace
+          eyebrow with a green block cursor, the sunrise standing on a stepped
+          pixel base, and the title in the pixel palette. */}
+      <section class="hero">
+        <p class="hero-eyebrow">GitHub Advanced Security<span class="hero-cursor" aria-hidden="true"></span></p>
+        <div class="hero-title">
+          <div class="hero-mark">
+            <img class="hero-logo" src={asset('images/site-mark-no-bg.png')} alt="" width="56" height="56" />
+            <svg class="hero-pixels" viewBox="0 0 84 24" aria-hidden="true" focusable="false">
+              {pixels.map((p) => <rect class={p.tone} x={p.x} y={p.y} width="6" height="6" rx="1" />)}
+            </svg>
+          </div>
+          <h1>{SITE.exam}: {SITE.examTitle}</h1>
+        </div>
+        <p class="lead">
+          A complete, exam-focused companion for the <strong>{SITE.examTitle}</strong> certification, built around the
+          skills measured as of {SITE.skillsMeasured}. Learn to keep secrets, dependencies and code safe across the
+          software lifecycle — and to know which protection acts where, who owns each alert and what fixing it really
+          means.
+        </p>
+        <div class="hero-labels">
+          {SITE.heroLabels.map((l) => <span class={`label l-${l.color}`}>{l.text}</span>)}
+        </div>
+      </section>
+
+      <div class="content">
+        <div class="disclaimer">
+          <strong>Disclaimer:</strong> these notes are an independent study aid for <strong>learning purposes
+          only</strong>, not affiliated with or endorsed by GitHub or Microsoft. GitHub's security products change often —
+          features move between products, previews reach general availability and settings get renamed — so always
+          verify details against the official documentation linked throughout.
+        </div>
+
+        <h2 id="exam-at-a-glance">Exam at a glance</h2>
+        <AlertDetails cells={glance} class="glance" />
+
+        <Callout type="exam" title="Exam format">
+          <p>
+            The exam is proctored, scheduled through Pearson VUE and offered in English, Spanish, Portuguese (Brazil),
+            Korean and Japanese. It is provided by Microsoft but <strong>maintained by GitHub</strong>, and you get
+            <strong>{SITE.facts.minutes} minutes</strong>. The certification page warns that it
+            <strong>may include interactive components</strong>, so try the
+            <a href="https://ghcertdemo.starttest.com/" target="_blank" rel="noopener">exam sandbox</a> first, and it links
+            a <strong>practice assessment</strong> on Microsoft Learn. Most questions cover
+            <strong>generally available</strong> features, but commonly used preview features can appear. If you fail,
+            you can retake after 24 hours; later retakes have longer waits.
+          </p>
+        </Callout>
+
+        <h2 id="what-the-exam-validates">What the exam validates</h2>
+        <p>
+          {SITE.exam} validates that you can <strong>secure code, secrets and dependencies</strong> with GitHub's own
+          tooling: switch the right features on at the right level, read what an alert is telling you, decide what to
+          fix first, and set the policies that stop problems reaching the default branch in the first place. It is a
+          <strong>judgement exam</strong> as much as a recall exam — most questions describe an organisation, an alert or
+          a setting and ask which feature, which role, which configuration or which next step is right. Expect to tell
+          push protection from secret scanning alerts, Dependabot security updates from version updates, default setup
+          from advanced setup, and a dismissed alert from a fixed one.
+        </p>
+        <Callout type="note" title="How to use these notes">
+          <p>
+            Start with <a href={href('security-foundations')}>Security Foundations</a> for the vocabulary and the map of
+            where everything lives. Work the six skill pages in outline order — five of them carry up to a fifth of the
+            exam each, so none can be skipped — and keep the <a href={href('config-reference')}>Configuration
+            reference</a> open while you practise. Drill <a href={href('exam-tips')}>Exam tips &amp; caveats</a> in the
+            final week. These notes are a <strong>companion</strong>, not a replacement: pair every page with a throwaway
+            public repository, where secret scanning, code scanning and Dependabot are all free, and with the official
+            Learn modules listed below.
+          </p>
+        </Callout>
+
+        <Callout type="rename" title="Names that moved">
+          <p>
+            The July 2026 skills list renames three of its own areas: <strong>secret scanning</strong> is now taught as
+            <strong>Secret Protection</strong>, <strong>Dependabot and dependency review</strong> as
+            <strong>supply chain security</strong>, and <strong>code scanning with CodeQL</strong> as <strong>Code
+            Security</strong>. Behind that, GitHub Advanced Security was split in April 2025 into two products,
+            <strong>GitHub Secret Protection</strong> and <strong>GitHub Code Security</strong>, with "GitHub Advanced
+            Security" kept as the umbrella name. The repository's <strong>Security</strong> tab now reads
+            <strong>Security and quality</strong>, its settings page is <strong>Advanced Security</strong>, and code
+            scanning autofix is <strong>Copilot Autofix</strong>. The full table is on the
+            <a href={`${href('security-foundations')}#renames`}>Foundations page</a>.
+          </p>
+        </Callout>
+
+        <h2 id="skills-measured">Skills measured</h2>
+        <p>
+          The six skills are unusually even. Four carry <strong>15–20%</strong> each — the security suites, Secret
+          Protection, supply chain security and security operations — and Code Security and administration carry
+          <strong>10–15%</strong>. That evenness is the trap: there is no skill you can afford to skim, and CodeQL, for
+          all its depth, is one of the two lightest.
+        </p>
+        <div class="card-grid">
+          {SKILL_PAGES.map((p) => <NavCard page={p} />)}
+        </div>
+        <p class="wr-note">Bars are drawn to scale against the largest possible weighting, {SITE.maxWeight}%.</p>
+
+        <h2 id="start-here-and-final-review">Start here and final review</h2>
+        <div class="card-grid">
+          {otherPages.map((p) => <NavCard page={p} />)}
+        </div>
+
+        <h2 id="shift-left-in-one-picture">Shift left in one picture</h2>
+        <p>
+          Almost every {SITE.exam} question sits somewhere on this line. A secret is cheapest to stop at the
+          <strong>push</strong>; a vulnerable dependency or a tainted query is cheapest to stop in the
+          <strong>pull request</strong>; anything that slipped through, or that only became a problem later — a new
+          advisory against an old package — is caught by <strong>alerts</strong> on the default branch and cleared in
+          bulk by <strong>campaigns</strong>. If you can say which stage a feature acts at, you can usually eliminate half
+          the answers.
+        </p>
+        <Mermaid
+          code={shiftLeft}
+          caption="The shift-left SDLC. Green borders mark the protection acting at each stage: push protection before the code reaches GitHub, review-time checks before it reaches the default branch, and alerts with campaigns for what is already there."
+        />
+
+        <h2 id="suggested-study-order">Suggested study order</h2>
+        <Mermaid
+          code={journey}
+          caption="Foundations and the suites first, then the three product skills in any order — all three feed security operations and administration."
+        />
+
+        <h2 id="official-learning-path">The official learning path</h2>
+        <p>
+          Course {SITE.course}, <em>{SITE.courseTitle}</em>, is a one-day instructor-led course. Its self-paced content is
+          a two-part learning path of eight Microsoft Learn modules. Read each alongside the skill page it maps to — and
+          note that the modules predate the July 2026 rewrite and the product split, so they still say "secret scanning",
+          "Dependabot" and "GHAS licence" where the exam now says Secret Protection, supply chain security and Code
+          Security. Newer topics — campaigns, delegated bypass and dismissal, EPSS, security configurations — are mostly
+          only in the documentation.
+        </p>
+        <div class="table-wrap">
+          <table class="tbl">
+            <thead><tr><th>Learn module</th><th>Maps to</th></tr></thead>
+            <tbody>
+              {
+                modules.map((m) => (
+                  <tr>
+                    <td>
+                      <a href={m.url} target="_blank" rel="noopener">
+                        {m.title}
+                      </a>
+                    </td>
+                    <td>{m.maps}</td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <Callout type="tip" title="Two habits that pay off more than extra reading">
+          <p>
+            <strong>One:</strong> for every feature, know <em>where it acts</em> (push, pull request, default branch),
+            <em>what it needs</em> (free on public repositories, Secret Protection, or Code Security) and <em>who can
+            change it</em> (repository admin, security manager, organisation owner, enterprise owner). Those three
+            questions answer most scenario items. <strong>Two:</strong> make a public test repository and trigger every
+            alert type on purpose — commit a pre-revoked token, add an old package with a known advisory, write a
+            query-injection bug — then dismiss, fix and reopen each one. Ten minutes of that teaches more than any page.
+          </p>
+        </Callout>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // Fill the weighting bars when they scroll into view.
+    const bars = document.querySelectorAll<HTMLElement>('.weight-fill[data-pct]');
+    if (bars.length) {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (!entry.isIntersecting) return;
+            const el = entry.target as HTMLElement;
+            el.style.width = `${el.dataset.pct}%`;
+            observer.unobserve(el);
+          });
+        },
+        { threshold: 0.35 },
+      );
+      bars.forEach((b) => observer.observe(b));
+    }
+  </script>
+</BaseLayout>

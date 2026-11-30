@@ -1,0 +1,107 @@
+---
+import Octicon from './Octicon.astro';
+import Severity, { type Level } from './Severity.astro';
+
+/**
+ * A scan result drawn as the annotation GitHub places under the offending
+ * lines of a pull request: the changed lines with their line numbers, then a
+ * bordered block with a failure ✕ and "Check failure", the tool, the rule name
+ * in danger red, a severity Label and the message in monospace. Optionally a
+ * Copilot Autofix row beneath it, with an "AI" Label and the suggested fix as
+ * a diff.
+ *
+ * Built at build time from props, and kept for real examples — explanations
+ * stay prose and lists.
+ *
+ * `code` lines starting with "+" are additions (tinted green), "-" removals
+ * (tinted red); anything else is context. `fix` uses the same convention.
+ */
+interface Props {
+  /** Path of the file in the pull request. */
+  file: string;
+  /** Line number of the first line in `code`. */
+  start?: number;
+  code: string;
+  tool?: string;
+  rule: string;
+  severity: Level;
+  /** Optional rule id or CWE shown after the rule name. */
+  tag?: string;
+  /** The alert message. Backticks mark code. */
+  message: string;
+  /** Copilot Autofix suggestion, as diff lines. */
+  fix?: string;
+  /** One-line explanation shown above the suggested fix. */
+  fixNote?: string;
+}
+
+const { file, start = 1, code, tool = 'CodeQL', rule, severity, tag, message, fix, fixNote } = Astro.props;
+
+type Row = { mark: string; text: string; n?: number };
+
+function rows(src: string, first: number): Row[] {
+  const out: Row[] = [];
+  let n = first;
+  for (const raw of src.replace(/^\n+|\s+$/g, '').split('\n')) {
+    const mark = raw[0] === '+' || raw[0] === '-' ? raw[0] : ' ';
+    const text = mark === ' ' && raw[0] === ' ' ? raw.slice(1) : mark === ' ' ? raw : raw.slice(1);
+    out.push({ mark, text, n: mark === '-' ? undefined : n });
+    if (mark !== '-') n++;
+  }
+  return out;
+}
+
+const codeRows = rows(code, start);
+const fixRows = fix ? rows(fix, start) : [];
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// `code` in the message becomes a blue highlight, as in GitHub's alert text.
+const msg = esc(message).replace(/`([^`]+)`/g, '<span class="an-hl">$1</span>');
+const line = (r: Row) =>
+  `<span class="an-n">${r.n ?? ''}</span><span class="an-m">${r.mark === ' ' ? '' : r.mark}</span><span class="an-t">${esc(r.text)}</span>`;
+const cls = (r: Row) => ['an-line', r.mark === '+' && 'an-add', r.mark === '-' && 'an-del'].filter(Boolean).join(' ');
+---
+
+<figure class="annotation" aria-label={`Code scanning annotation on ${file}`}>
+  <figcaption class="an-file">
+    <Octicon name="file-code" />
+    <span class="an-path">{file}</span>
+  </figcaption>
+  <div class="an-code" tabindex="0" role="region" aria-label={`Changed lines in ${file}`}>
+    <div class="an-lines">
+      {codeRows.map((r) => <div class={cls(r)} set:html={line(r)} />)}
+    </div>
+  </div>
+  <div class="an-alert">
+    <div class="an-head">
+      <Octicon name="x" class="an-x" />
+      <span class="an-check">Check failure</span>
+    </div>
+    <div class="an-tool">
+      <Octicon name="mark-github" />
+      <span>Code scanning / {tool}</span>
+    </div>
+    <div class="an-rule">
+      <span class="an-rule-name">{rule}</span>
+      <Severity level={severity} />
+      {tag && <span class="an-tag">{tag}</span>}
+    </div>
+    <p class="an-msg" set:html={msg} />
+  </div>
+  {
+    fix && (
+      <div class="an-fix">
+        <div class="an-head">
+          <Octicon name="copilot" class="an-copilot" />
+          <span class="an-check">Copilot Autofix</span>
+          <span class="label l-purple an-ai">AI</span>
+        </div>
+        {fixNote && <p class="an-fix-note">{fixNote}</p>}
+        <div class="an-code an-code-fix" tabindex="0" role="region" aria-label="Suggested fix">
+          <div class="an-lines">
+            {fixRows.map((r) => <div class={cls(r)} set:html={line(r)} />)}
+          </div>
+        </div>
+      </div>
+    )
+  }
+</figure>

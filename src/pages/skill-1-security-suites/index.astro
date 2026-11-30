@@ -1,0 +1,337 @@
+---
+import NoteLayout from '../../layouts/NoteLayout.astro';
+import AlertState from '../../components/AlertState.astro';
+import Callout from '../../components/Callout.astro';
+import Mermaid from '../../components/Mermaid.astro';
+import { href } from '../../lib/urls';
+
+const structure = `
+flowchart TB
+  subgraph GHAS["GitHub Advanced Security"]
+    direction LR
+    subgraph SP["Secret Protection"]
+      direction TB
+      SS["Secret scanning"] ~~~ PP["Push protection"] ~~~ CP["Custom patterns<br/>validity checks"]
+    end
+    subgraph CS["Code Security"]
+      direction TB
+      CQ["Code scanning<br/>CodeQL · SARIF"] ~~~ AF["Copilot Autofix"] ~~~ DRP["Dependency review<br/>on private repos"]
+    end
+  end
+  subgraph FREE["Supply chain, every plan"]
+    direction LR
+    DG["Dependency graph<br/>SBOM export"] ~~~ DA["Dependabot alerts"] ~~~ DU["Security and<br/>version updates"]
+  end
+  GHAS ~~~ FREE
+`;
+
+const sdlc = `
+flowchart LR
+  P["Plan and code"] --> C["Commit and push"]
+  C --> R["Pull request"]
+  R --> M["Merge and build"]
+  M --> O["Operate"]
+  P -.- P1["Copilot · CodeQL<br/>in the editor"]:::control
+  C -.- C1["Push protection"]:::control
+  R -.- R1["Dependency review<br/>code scanning checks<br/>Copilot Autofix"]:::control
+  M -.- M1["Rulesets gate the merge<br/>Dependabot updates"]:::control
+  O -.- O1["Alerts · campaigns<br/>advisories · overview"]:::control
+`;
+
+const triage = `
+flowchart LR
+  NEW["Alert raised"]:::open --> T["Triage<br/>severity · EPSS · validity"]
+  T --> A["Assign an owner"]
+  A --> FIX["Fix the code,<br/>bump or revoke"]
+  A --> DIS["Dismiss with a reason"]
+  FIX --> F["Fixed"]:::fixed
+  DIS --> D["Dismissed"]:::dismissed
+`;
+---
+
+<NoteLayout
+  slug="skill-1-security-suites"
+  description="GH-500 Skill 1, Describe GitHub Security suites, features, and ecosystem: Secret Protection, Code Security and supply chain security, availability on public repositories against enterprise plans, the security overview, the secure SDLC, prevention-first against gate-based strategies, security campaigns, detection mechanisms, alert handling and dismissal, and who is responsible for what."
+  intro="The map of the whole exam. What GitHub sells, what it gives away, how the pieces fit into one secure lifecycle, how an alert is born and dies, and who is accountable at each step. Every other skill drills into one part of this page."
+>
+  <!-- ================================================================= -->
+  <h2 id="suites-and-architecture">Understand GitHub Security suites and architecture</h2>
+
+  <h3 id="suite-structure-and-navigation">Suite structure and navigation</h3>
+  <p>
+    <strong>GitHub Advanced Security</strong> is the umbrella. Since April 2025 it is sold as two products that can be
+    bought separately: <strong>GitHub Secret Protection</strong>, for credentials, and <strong>GitHub Code
+    Security</strong>, for vulnerabilities in your own code. The third area the exam calls <strong>supply chain
+    security</strong> — the dependency graph, Dependabot alerts and Dependabot updates — is <strong>free on every
+    plan</strong>, with a few extras (dependency review on private repositories, custom auto-triage rules) unlocked by
+    Code Security.
+  </p>
+  <Mermaid
+    code={structure}
+    caption="How the suites nest. Secret Protection and Code Security are the two licences under the GitHub Advanced Security umbrella; the core supply-chain features sit outside it and come with every plan. Security overview and security campaigns are listed under both products."
+  />
+  <p>
+    Navigation follows the split from <a href={`${href('security-foundations')}#where-everything-lives`}>Foundations</a>:
+    each repository's <strong>Security and quality</strong> tab lists its alerts by tool; <strong>Settings → Advanced
+    Security</strong> holds the switches; the organisation's <strong>Security and quality</strong> tab is the security
+    overview and campaigns; and the organisation's <strong>Settings → Advanced Security → Configurations</strong> is where
+    you roll features out at scale.
+  </p>
+
+  <h3 id="contrast-the-three-areas">Contrast Code Security, Secret Protection and supply chain security</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th></th><th>Secret Protection</th><th>Code Security</th><th>Supply chain security</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Protects against</strong></td><td>Leaked credentials</td><td>Vulnerabilities in code you wrote</td><td>Vulnerabilities and malware in code you depend on</td></tr>
+        <tr><td><strong>Detects by</strong></td><td>Pattern matching (partner, generic, custom) and AI for unstructured passwords</td><td>Semantic analysis (CodeQL dataflow) or any SARIF-producing tool</td><td>Matching the dependency graph against the Advisory Database</td></tr>
+        <tr><td><strong>Earliest point</strong></td><td>The push — push protection blocks it before it lands</td><td>The pull request — check runs and annotations</td><td>The pull request — dependency review</td></tr>
+        <tr><td><strong>Main fix</strong></td><td><strong>Revoke and rotate</strong> the secret; removing it from code is not enough</td><td>Change the code (Copilot Autofix can suggest it)</td><td>Upgrade or remove the package (Dependabot can open the PR)</td></tr>
+        <tr><td><strong>Licence for private repositories</strong></td><td>Secret Protection</td><td>Code Security</td><td>Free (dependency review and custom auto-triage need Code Security)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="public-versus-enterprise-availability">Feature availability: public repositories against enterprise environments</h3>
+  <p>
+    GitHub gives its scanners away to open source. On <strong>public repositories on GitHub.com</strong>, code scanning,
+    secret scanning, push protection, Copilot Autofix and dependency review cost nothing. On <strong>private and internal
+    repositories</strong> owned by an organisation, the same features need the matching product, bought on GitHub Team or
+    GitHub Enterprise. Supply-chain basics are free everywhere.
+  </p>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Feature</th><th>Public repository</th><th>Private / internal repository</th></tr></thead>
+      <tbody>
+        <tr><td>Dependency graph, SBOM export, Dependabot alerts, security and version updates, default auto-triage presets</td><td>Free</td><td>Free</td></tr>
+        <tr><td>Security policy, repository rulesets, private vulnerability reporting and advisories</td><td>Free</td><td>Free (rulesets on private repositories depend on the plan)</td></tr>
+        <tr><td>Secret scanning alerts, push protection</td><td>Free</td><td>Secret Protection</td></tr>
+        <tr><td>Validity checks, custom patterns, AI-detected secrets, delegated bypass and dismissal</td><td>Secret Protection</td><td>Secret Protection</td></tr>
+        <tr><td>Code scanning with CodeQL, CodeQL CLI, Copilot Autofix</td><td>Free</td><td>Code Security</td></tr>
+        <tr><td>Dependency review</td><td>Free</td><td>Code Security</td></tr>
+        <tr><td>Custom Dependabot auto-triage rules</td><td>Free</td><td>Code Security</td></tr>
+        <tr><td>Security overview, security campaigns</td><td>With either product</td><td>With either product</td></tr>
+        <tr><td>Push protection <em>for users</em></td><td>On by default for every account, for pushes to public repositories</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Billing is per <strong>active committer</strong>: anyone who pushed a commit in the last <strong>90 days</strong> to a
+    repository with the product enabled, counted once across the organisation or enterprise (bots from GitHub Apps are
+    ignored). GitHub Enterprise Cloud can bill this <strong>metered</strong>, monthly, with no fixed licence count;
+    <strong>volume</strong> licences — a fixed number for a fixed term — are the other model, and the only one for a
+    standalone GitHub Enterprise Server. Organisations on GitHub.com can also run a free <strong>secret risk
+    assessment</strong> and <strong>code security risk assessment</strong> before buying.
+  </p>
+  <Callout type="exam" title="Personal accounts and the free tier">
+    <p>
+      The products are bought by <strong>organisations and enterprises</strong> on Team or Enterprise plans. A private
+      repository in a personal account cannot have secret scanning or CodeQL code scanning (outside Enterprise Managed
+      Users). When a scenario says "a private repository on the Free plan", the answer is usually "make it public, or
+      move it to an organisation with the product".
+    </p>
+  </Callout>
+
+  <h3 id="security-overview">The security overview</h3>
+  <p>
+    The <strong>security overview</strong> is the organisation's (and enterprise's) <strong>Security and quality</strong>
+    tab: one place to see risk and coverage across every repository, without opening them one by one. It needs Secret
+    Protection, Code Security or GitHub Advanced Security on the organisation.
+  </p>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>View</th><th>Answers the question</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Overview</strong></td><td>Are we getting better? Trends in three tabs: <strong>Detection</strong> (alerts found), <strong>Remediation</strong> (alerts fixed, mean time to remediate) and <strong>Prevention</strong> (blocked secrets, fixed-in-PR vulnerabilities).</td></tr>
+        <tr><td><strong>Risk</strong></td><td>Which repositories have the most open alerts, by tool and severity?</td></tr>
+        <tr><td><strong>Coverage</strong></td><td>Which repositories have which features enabled — and which have none?</td></tr>
+        <tr><td><strong>Assessments</strong></td><td>The free secret and code security risk assessments (owners and security managers).</td></tr>
+        <tr><td><strong>Campaigns</strong></td><td>Progress of security campaigns.</td></tr>
+        <tr><td><strong>Enablement</strong></td><td>How feature adoption changes over time.</td></tr>
+        <tr><td><strong>Code scanning on pull requests, Dependabot, Secret scanning</strong></td><td>Per-tool metrics: alerts caught in PRs and fixed by autofix, dependency alerts, push protection blocks and who bypasses them.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    It is <strong>permission-filtered</strong>: owners and security managers see every repository; other members see only
+    repositories they can access, and only the alert data their role allows — write access shows code scanning and
+    Dependabot data but not the coverage view, read access shows nothing. Every view takes filters (team, topic,
+    visibility, severity, tool), and the enterprise level aggregates across organisations.
+  </p>
+
+  <!-- ================================================================= -->
+  <h2 id="secure-sdlc-and-strategies">Apply secure SDLC and security strategies</h2>
+
+  <h3 id="secret-protection-and-code-security-interplay">Secret Protection and Code Security: differences and interplay</h3>
+  <p>
+    They look for different things in different ways. Secret Protection matches <strong>known shapes</strong> of
+    credentials — fast, precise and able to <strong>block a push</strong> — and can ask the issuer whether a found secret
+    still works. Code Security <strong>reasons about behaviour</strong>: where data comes from, where it goes and whether
+    anything cleans it on the way, which finds whole classes of bugs but needs a build and a scan.
+  </p>
+  <ul>
+    <li><strong>Overlap:</strong> CodeQL has queries for hard-coded credentials (CWE-798), and secret scanning finds the same token by pattern. Secret scanning is the authoritative answer for a real credential: it knows the provider, can check validity and can block the push.</li>
+    <li><strong>Different fix:</strong> a code vulnerability is fixed by changing code; a leaked secret is fixed by <strong>revoking</strong> it, because it already lives in Git history and in every clone.</li>
+    <li><strong>Shared plumbing:</strong> both feed the security overview, both can be the subject of a campaign, both are configured by the same security configurations, and both have delegated controls (bypass and dismissal requests).</li>
+  </ul>
+
+  <h3 id="end-to-end-secure-sdlc">End-to-end secure SDLC with the GitHub Security suites</h3>
+  <p>
+    The suites are designed to put a control at every stage, so a problem is caught as early — and as cheaply — as
+    possible, and whatever slips through is still caught later.
+  </p>
+  <Mermaid
+    code={sdlc}
+    caption="One control at every stage of the lifecycle (green borders). The earlier a problem is stopped, the cheaper the fix: a blocked push costs a commit amend, an alert on production costs an incident."
+  />
+  <ol class="steps">
+    <li><strong>Plan and code.</strong> Developers get suggestions and checks in the editor; Copilot Autofix and CodeQL queries can run before code leaves the laptop.</li>
+    <li><strong>Commit and push.</strong> <strong>Push protection</strong> rejects pushes that contain supported secrets, before they reach the repository.</li>
+    <li><strong>Pull request.</strong> <strong>Code scanning</strong> annotates new alerts on the diff, <strong>Copilot Autofix</strong> proposes fixes, and <strong>dependency review</strong> shows every added or changed dependency with its vulnerabilities and licence.</li>
+    <li><strong>Merge and build.</strong> <strong>Rulesets</strong> block the merge until code scanning results meet a threshold and required checks pass; Dependabot keeps dependencies current.</li>
+    <li><strong>Operate.</strong> New advisories raise <strong>Dependabot alerts</strong> on code that was safe yesterday; secret scanning keeps scanning history; <strong>campaigns</strong> burn down the backlog; <strong>private vulnerability reporting</strong> and <strong>repository security advisories</strong> handle what outsiders find.</li>
+  </ol>
+
+  <h3 id="prevention-first-versus-gate-based">Prevention-first against gate-based strategies</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th></th><th>Prevention-first</th><th>Gate-based</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Idea</strong></td><td>Stop the problem from being introduced at all, and help the developer fix it in context</td><td>Let work flow, then block it at a checkpoint until it meets a bar</td></tr>
+        <tr><td><strong>GitHub examples</strong></td><td>Push protection, Copilot Autofix in the PR, dependency review comments, secure defaults from security configurations</td><td>A ruleset requiring code scanning results, a required dependency-review check, a release environment needing approval</td></tr>
+        <tr><td><strong>Strength</strong></td><td>Cheapest fix, no backlog created, developers learn</td><td>Enforceable and auditable; nothing below the bar merges</td></tr>
+        <tr><td><strong>Weakness</strong></td><td>Relies on developers acting on the signal; can be bypassed</td><td>Late feedback, friction, pressure to weaken the gate or bypass it</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    GitHub's own guidance is <strong>prevention-first, with gates as a backstop</strong>: shift detection to the push and
+    the pull request so most issues are fixed before review, and keep a small number of enforced gates — with
+    <strong>delegated</strong> exceptions rather than blanket bypass — for what must never merge.
+  </p>
+
+  <h3 id="security-campaigns">Security campaigns and their role in reducing risk</h3>
+  <p>
+    A <strong>security campaign</strong> turns a backlog into a project: a named, time-boxed set of existing alerts —
+    say every SQL injection, or every leaked cloud key — assigned to the teams who own the code, with a due date and a
+    manager who answers questions. Campaigns are created from the organisation's security overview by
+    <strong>owners and security managers</strong>, from a <strong>template</strong> or from alert filters.
+  </p>
+  <ul>
+    <li><strong>Alert types:</strong> code scanning alerts on the default branch, and secret scanning alerts (in public preview).</li>
+    <li><strong>Limits:</strong> up to <strong>1,000 alerts</strong> per campaign, and a limited number of active campaigns at a time.</li>
+    <li><strong>People:</strong> campaign managers must be owners or security managers; developers with write access to an included repository are notified, and can be assigned alerts.</li>
+    <li><strong>Help to fix:</strong> Copilot Autofix suggestions are generated for code alerts in the campaign; campaigns can open an issue in each repository.</li>
+    <li><strong>Lifecycle:</strong> save as a <strong>draft</strong>, publish, track progress in the overview's Campaigns view, close when done.</li>
+  </ul>
+  <p>
+    Their value is <strong>focus</strong>: instead of thousands of alerts with no owner, a few hundred of the most
+    dangerous ones, with context, help and a deadline. That is how security debt actually goes down.
+  </p>
+  <Callout type="note" title="Campaigns and the supply chain">
+    <p>
+      The study guide also mentions remediating <em>supply chain</em> alerts "through campaigns and pull requests". The
+      documentation lists code scanning and secret scanning as campaign alert types; Dependabot alerts are remediated at
+      scale through <strong>security updates</strong>, <strong>grouped updates</strong> and <strong>auto-triage
+      rules</strong>. See the <a href={`${href('exam-tips')}#where-sources-disagree`}>discrepancy list</a>.
+    </p>
+  </Callout>
+
+  <!-- ================================================================= -->
+  <h2 id="detect-manage-respond">Detect, manage and respond to security alerts</h2>
+
+  <h3 id="detection-mechanisms">Vulnerability and secret detection mechanisms</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Mechanism</th><th>How it detects</th><th>Raises</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Secret scanning</strong></td><td>Patterns over the full Git history of every branch, issues, pull requests, discussions and wikis: partner patterns, generic (non-provider) patterns, custom patterns, AI-detected passwords</td><td>Secret scanning alerts; partner leaks in public repos also go to the provider</td></tr>
+        <tr><td><strong>Push protection</strong></td><td>The same patterns, checked synchronously on push, web commits, uploads and API writes</td><td>A blocked push; a bypass creates an alert</td></tr>
+        <tr><td><strong>Validity checks</strong></td><td>Asks the issuer whether a found partner secret is <code>active</code>, <code>inactive</code> or <code>unknown</code></td><td>Status on the secret alert</td></tr>
+        <tr><td><strong>Code scanning (CodeQL)</strong></td><td>Builds a database of the code and runs queries tracing dataflow from sources to sinks</td><td>Code scanning alerts, PR annotations</td></tr>
+        <tr><td><strong>Code scanning (third party)</strong></td><td>Any tool that writes SARIF 2.1.0, uploaded by Actions, CI or the API</td><td>Code scanning alerts, tagged with the tool's name</td></tr>
+        <tr><td><strong>Dependabot</strong></td><td>Dependency graph × GitHub-reviewed advisories (and malware advisories)</td><td>Dependabot alerts, security update PRs</td></tr>
+        <tr><td><strong>Dependency review</strong></td><td>The diff of the dependency graph between the PR's base and head</td><td>A rich diff on the PR, and a failing check with the action</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3 id="choose-and-act-on-alerts">Choose and act on security alerts</h3>
+  <p>
+    Every alert type follows the same loop. What differs is the help you get at each step.
+  </p>
+  <Mermaid
+    code={triage}
+    caption="The alert loop. Triage on severity, exploitability (EPSS) and, for secrets, validity; give the alert an owner; then fix it — which GitHub marks Fixed by itself — or dismiss it with a recorded reason."
+  />
+  <ul>
+    <li><strong>Alert management:</strong> filter and sort in each list (<code>is:open</code>, <code>severity:critical</code>, <code>sort:epss-percentage</code>, <code>validity:active</code>), assign alerts, link issues, bulk-dismiss or reopen.</li>
+    <li><strong>Policies:</strong> rulesets that block merges on new alerts, Dependabot auto-triage rules that dismiss noise, and delegated dismissal that makes dismissals a reviewed request.</li>
+    <li><strong>Workflows:</strong> webhooks (<code>code_scanning_alert</code>, <code>secret_scanning_alert</code>, <code>dependabot_alert</code>) and the REST API feed SIEMs and ticketing; campaigns coordinate large clean-ups.</li>
+  </ul>
+
+  <h3 id="ignoring-or-dismissing-alerts">Implications of ignoring or dismissing alerts</h3>
+  <p>
+    Dismissing does not make the risk go away — it records that someone <strong>accepted</strong> it. The alert leaves the
+    open list, the risk view and most metrics, so a careless dismissal hides real exposure.
+  </p>
+  <ul>
+    <li><strong>Always give a reason and a comment.</strong> Each tool offers fixed reasons (code scanning: false positive, used in tests, won't fix; Dependabot: fix started, no bandwidth, tolerable risk, inaccurate, not used; secrets: revoked, false positive, used in tests, won't fix). The reason is visible in the timeline and the API.</li>
+    <li><strong>A dismissed secret is still a valid secret.</strong> Closing the alert does nothing to the credential. Revoke first, then close as <em>Revoked</em>.</li>
+    <li><strong>Make dismissal a reviewed decision</strong> with delegated alert dismissal ("prevent direct alert dismissals" in a security configuration): developers request, security reviews.</li>
+    <li><strong>Prefer suppressing at the source</strong> for known noise: <code>paths-ignore</code> for secret scanning or CodeQL, an auto-triage rule for development dependencies, a query filter for a rule that does not apply.</li>
+    <li><strong>Review dismissed alerts periodically</strong> — "won't fix" today may be "must fix" after the next advisory.</li>
+  </ul>
+
+  <h3 id="responsibilities">Developer, security and admin responsibilities</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Role</th><th>Owns</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Developer</strong></td><td>Acting on PR annotations and dependency review before merge; not bypassing push protection without cause; fixing alerts assigned to them; merging Dependabot PRs after tests pass.</td></tr>
+        <tr><td><strong>Security team / security manager</strong></td><td>Policy and priorities: which features, which thresholds, which queries; triage and campaigns; reviewing bypass and dismissal requests; incident response for leaked secrets.</td></tr>
+        <tr><td><strong>Repository admin</strong></td><td>Enabling features on the repository, Dependabot configuration and rules, exclusions, granting alert access.</td></tr>
+        <tr><td><strong>Organisation / enterprise owner</strong></td><td>Licences, security configurations and enforcement, custom patterns, roles, and the security overview at scale.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ================================================================= -->
+  <h2 id="access-governance-supply-chain">Manage access, governance and supply chain security</h2>
+
+  <h3 id="alert-access-and-enforcement">Alert access, roles, delegated bypass and enforcement</h3>
+  <p>
+    Access to alerts is deliberately narrower than access to code. <strong>Write</strong> access shows code scanning and
+    Dependabot alerts; <strong>secret scanning alerts</strong> are limited to admins, security managers, owners and people
+    granted access, because the alert shows the secret itself. Organisations can widen or narrow this with the
+    <strong>security manager</strong> role and <strong>custom roles</strong> built from fine-grained permissions ("View
+    secret scanning alerts", "Dismiss or reopen code scanning alerts"…).
+  </p>
+  <p>
+    Enforcement has two levers. <strong>Security configurations</strong> can be <em>enforced</em>, so repository admins
+    cannot turn features off. <strong>Delegated bypass</strong> (for push protection) and <strong>delegated
+    dismissal</strong> (for alerts) replace "anyone can override" with "anyone can ask, a named reviewer decides". The
+    details are on the <a href={href('skill-2-secret-protection')}>Secret Protection</a> and
+    <a href={href('skill-6-administration')}>administration</a> pages.
+  </p>
+
+  <h3 id="supply-chain-across-the-sdlc">Supply chain security concepts and alert information across the SDLC</h3>
+  <ul>
+    <li><strong>Before merge:</strong> dependency review shows what a PR adds — package, version, licence, known vulnerabilities with severity, and OpenSSF Scorecard data.</li>
+    <li><strong>On the default branch:</strong> a Dependabot alert names the package, ecosystem, manifest, affected and patched versions, GHSA and CVE IDs, CVSS score and vector, CWEs, EPSS score and percentile, and whether the dependency is direct or transitive, runtime or development.</li>
+    <li><strong>For the record:</strong> the dependency graph and its <strong>SBOM</strong> export (SPDX) describe what you ship; artifact attestations describe how it was built.</li>
+  </ul>
+  <p>
+    The detail — and the configuration that drives it — is on the <a href={href('skill-3-supply-chain')}>supply chain
+    page</a>.
+  </p>
+
+  <Callout type="exam" title="Traps on this skill">
+    <ul>
+      <li>"Which product do I need for secret scanning on a <strong>public</strong> repository?" — none; it is free.</li>
+      <li>Dependabot alerts and updates are <strong>not</strong> part of either paid product.</li>
+      <li>A dismissed alert is not a fixed one: <AlertState state="dismissed" /> is a decision, <AlertState state="fixed" /> is a fact.</li>
+      <li>Campaigns are created by owners and security managers from the <strong>organisation</strong> overview, not from a repository.</li>
+    </ul>
+  </Callout>
+</NoteLayout>

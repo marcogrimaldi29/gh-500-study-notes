@@ -1,0 +1,236 @@
+---
+import NoteLayout from '../../layouts/NoteLayout.astro';
+import Callout from '../../components/Callout.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
+import { href } from '../../lib/urls';
+
+const cliCheat = `# Create a database (interpreted language, or a compiled one with build-mode none)
+codeql database create db --language=python --source-root . --build-mode=none
+# … or wrap your own build for a compiled language
+codeql database create db --language=java-kotlin --command="./mvnw -B -DskipTests package"
+# Run a suite and write SARIF with a category
+codeql database analyze db codeql/python-queries:codeql-suites/python-security-extended.qls \\
+  --format=sarif-latest --output=python.sarif --sarif-category=python
+# Upload (needs a token that can write code scanning alerts, e.g. in GITHUB_TOKEN)
+codeql github upload-results --repository=octo-org/api --ref=refs/heads/main \\
+  --commit="$GIT_SHA" --sarif=python.sarif
+# Packs
+codeql pack download codeql/python-queries
+codeql resolve languages`;
+---
+
+<NoteLayout
+  slug="config-reference"
+  description="GH-500 configuration reference: dependabot.yml keys, CodeQL workflow inputs and permissions, the CodeQL configuration file, query suites, secret_scanning.yml, the dependency review action, custom pattern fields, CodeQL CLI commands, alert filters, close and dismissal reasons by alert type, REST endpoints, webhook events and who can do what."
+  intro="The files and settings the exam expects you to read cold, in one place. Each table is a summary — the skill pages explain when and why — so keep this page open while you practise in a test repository."
+>
+  <!-- ================================================================= -->
+  <h2 id="dependabot-yml">dependabot.yml</h2>
+  <p>Lives at <code>.github/dependabot.yml</code>. <code>version: 2</code> and at least one <code>updates</code> entry are required.</p>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Key</th><th>Level</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>version</code></td><td>top</td><td>Always <code>2</code></td></tr>
+        <tr><td><code>updates</code></td><td>top</td><td>One entry per ecosystem and directory</td></tr>
+        <tr><td><code>registries</code></td><td>top</td><td>Private registries and their credentials (from Dependabot secrets)</td></tr>
+        <tr><td><code>multi-ecosystem-groups</code></td><td>top</td><td>Groups that combine several ecosystems in one PR; entries join with <code>multi-ecosystem-group</code></td></tr>
+        <tr><td><code>package-ecosystem</code></td><td>update</td><td>Required. <code>npm</code>, <code>pip</code>, <code>maven</code>, <code>gradle</code>, <code>nuget</code>, <code>docker</code>, <code>github-actions</code>…</td></tr>
+        <tr><td><code>directory</code> / <code>directories</code></td><td>update</td><td>Required. Where the manifest is; <code>directories</code> takes a list with globs. <code>/</code> for <code>github-actions</code></td></tr>
+        <tr><td><code>schedule</code></td><td>update</td><td>Required. <code>interval</code>: <code>daily</code>, <code>weekly</code>, <code>monthly</code>, <code>quarterly</code>, <code>semiannually</code>, <code>yearly</code>, <code>cron</code> (+ <code>cronjob</code>); <code>day</code>, <code>time</code>, <code>timezone</code></td></tr>
+        <tr><td><code>open-pull-requests-limit</code></td><td>update</td><td>Default 5; <code>0</code> disables version updates. Security updates have their own limit of 10</td></tr>
+        <tr><td><code>allow</code> / <code>ignore</code></td><td>update</td><td>By <code>dependency-name</code>, <code>dependency-type</code>, <code>update-types</code> (<code>version-update:semver-major|minor|patch</code>), <code>versions</code></td></tr>
+        <tr><td><code>groups</code></td><td>update</td><td><code>applies-to</code> (<code>version-updates</code> / <code>security-updates</code>), <code>patterns</code>, <code>exclude-patterns</code>, <code>dependency-type</code>, <code>update-types</code>, <code>group-by</code></td></tr>
+        <tr><td><code>cooldown</code></td><td>update</td><td><code>default-days</code>, <code>semver-major|minor|patch-days</code>, <code>include</code>, <code>exclude</code>. Version updates only</td></tr>
+        <tr><td><code>versioning-strategy</code></td><td>update</td><td>How manifest version ranges are changed</td></tr>
+        <tr><td><code>target-branch</code></td><td>update</td><td>Branch for version updates. Security updates always use the default branch</td></tr>
+        <tr><td><code>labels</code>, <code>assignees</code>, <code>milestone</code>, <code>commit-message</code>, <code>pull-request-branch-name</code></td><td>update</td><td>How the PRs look; most also apply to security update PRs</td></tr>
+        <tr><td><code>rebase-strategy</code></td><td>update</td><td><code>disabled</code> stops automatic rebasing</td></tr>
+        <tr><td><code>vendor</code>, <code>insecure-external-code-execution</code></td><td>update</td><td>Ecosystem-specific behaviour</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>A full example is on the <a href={`${href('skill-3-supply-chain')}#advanced-update-rules`}>supply chain page</a>.</p>
+
+  <!-- ================================================================= -->
+  <h2 id="codeql-workflow">CodeQL workflow (advanced setup)</h2>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Action</th><th>Inputs that matter</th></tr></thead>
+      <tbody>
+        <tr><td><code>github/codeql-action/init@v4</code></td><td><code>languages</code>, <code>build-mode</code> (<code>none</code> / <code>autobuild</code> / <code>manual</code>), <code>queries</code>, <code>packs</code>, <code>config-file</code> or <code>config</code>, <code>tools</code>, <code>debug</code>, <code>dependency-caching</code></td></tr>
+        <tr><td><code>github/codeql-action/autobuild@v4</code></td><td>Tries to build a compiled language automatically (the older pattern before <code>build-mode</code>)</td></tr>
+        <tr><td><code>github/codeql-action/analyze@v4</code></td><td><code>category</code>, <code>upload</code>, <code>output</code></td></tr>
+        <tr><td><code>github/codeql-action/upload-sarif@v4</code></td><td><code>sarif_file</code> (file or directory), <code>category</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    <strong>Permissions:</strong> <code>security-events: write</code> (upload), <code>contents: read</code>,
+    <code>packages: read</code> (packs), <code>actions: read</code> (private repositories). Language identifiers:
+    <code>c-cpp</code>, <code>csharp</code>, <code>go</code>, <code>java-kotlin</code>, <code>javascript-typescript</code>,
+    <code>python</code>, <code>ruby</code>, <code>rust</code>, <code>swift</code>, <code>actions</code>.
+  </p>
+
+  <!-- ================================================================= -->
+  <h2 id="codeql-config-file">CodeQL configuration file</h2>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Key</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>name</code></td><td>Shown in the tool status page</td></tr>
+        <tr><td><code>disable-default-queries</code></td><td><code>true</code> runs only the queries listed</td></tr>
+        <tr><td><code>queries</code></td><td><code>- uses:</code> a suite (<code>security-extended</code>, <code>security-and-quality</code>), a pack, or a path</td></tr>
+        <tr><td><code>packs</code></td><td>CodeQL query or model packs, optionally per language</td></tr>
+        <tr><td><code>paths</code> / <code>paths-ignore</code></td><td>Directories to include or exclude (for compiled languages the build decides)</td></tr>
+        <tr><td><code>query-filters</code></td><td><code>- exclude:</code> or <code>- include:</code> by <code>id</code>, <code>tags</code>, <code>problem.severity</code>…</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Referenced with <code>config-file</code> (a path in the repository, or <code>OWNER/REPO/PATH@REF</code> for a shared
+    one) or inlined with <code>config</code>. A <code>queries</code> input on <code>init</code> <strong>overrides</strong>
+    the file's queries unless it starts with <code>+</code>, which adds to them.
+  </p>
+
+  <h3 id="query-suites">Query suite files (.qls)</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Instruction</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>- description:</code></td><td>Human-readable name</td></tr>
+        <tr><td><code>- queries: PATH</code> (+ <code>from: PACK</code>)</td><td>All queries in a directory</td></tr>
+        <tr><td><code>- query: FILE</code></td><td>One query</td></tr>
+        <tr><td><code>- qlpack: PACK</code></td><td>A pack's default queries</td></tr>
+        <tr><td><code>- import: SUITE.qls</code> (+ <code>from: PACK</code>)</td><td>Another suite</td></tr>
+        <tr><td><code>- include:</code> / <code>- exclude:</code></td><td>Filter by metadata: <code>id</code>, <code>kind</code>, <code>tags</code>, <code>precision</code>, <code>problem.severity</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ================================================================= -->
+  <h2 id="secret-scanning-yml">secret_scanning.yml</h2>
+  <p>
+    Exactly <code>.github/secret_scanning.yml</code>, one key: <code>paths-ignore</code>, a list of glob patterns
+    (Actions syntax). Matching alerts close as <strong>ignored by configuration</strong>, the paths are excluded from push
+    protection, no webhook fires. First 1,000 entries only; a file over 1 MB is ignored. Example on the
+    <a href={`${href('skill-2-secret-protection')}#alert-recipients-and-exclusions`}>Secret Protection page</a>.
+  </p>
+
+  <h2 id="custom-pattern-fields">Custom pattern fields</h2>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Field</th><th>Notes</th></tr></thead>
+      <tbody>
+        <tr><td>Pattern name</td><td>Required</td></tr>
+        <tr><td>Secret format</td><td>Required. Hyperscan (PCRE subset) regular expression</td></tr>
+        <tr><td>Before secret / After secret</td><td>Defaults <code>\A|[^0-9A-Za-z]</code> and <code>\z|[^0-9A-Za-z]</code></td></tr>
+        <tr><td>Additional match requirements</td><td>Must match / must not match expressions</td></tr>
+        <tr><td>Test string</td><td>Checks the pattern in the form</td></tr>
+        <tr><td>Limits</td><td>100 per repository; 500 per organisation; 500 per enterprise. Dry run shows up to 1,000 results</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="dependency-review-action">Dependency review action</h2>
+  <p>
+    <code>actions/dependency-review-action@v5</code> on <code>pull_request</code>. Inputs:
+    <code>fail-on-severity</code>, <code>fail-on-scopes</code>, <code>allow-licenses</code> <em>or</em>
+    <code>deny-licenses</code>, <code>allow-dependencies-licenses</code>, <code>allow-ghsas</code>,
+    <code>deny-packages</code>, <code>deny-groups</code>, <code>license-check</code>, <code>vulnerability-check</code>,
+    <code>comment-summary-in-pr</code>, <code>warn-only</code>, <code>show-openssf-scorecard</code>,
+    <code>warn-on-openssf-scorecard-level</code>, <code>config-file</code>, <code>external-repo-token</code>,
+    <code>base-ref</code>/<code>head-ref</code>. Outputs include <code>vulnerable-changes</code>,
+    <code>invalid-license-changes</code> and <code>denied-changes</code>. The full table is on the
+    <a href={`${href('skill-3-supply-chain')}#dependency-review`}>supply chain page</a>.
+  </p>
+
+  <!-- ================================================================= -->
+  <h2 id="codeql-cli">CodeQL CLI</h2>
+  <CodeBlock lang="bash" label="shell" code={cliCheat} />
+
+  <!-- ================================================================= -->
+  <h2 id="close-and-dismiss-reasons">Close and dismissal reasons</h2>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Alert</th><th>States</th><th>Reasons a person can choose</th><th>Closed automatically when</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Code scanning</strong></td><td>Open, Fixed, Dismissed</td><td>False positive · Used in tests · Won't fix</td><td>A rescan no longer finds it (Fixed)</td></tr>
+        <tr><td><strong>Secret scanning</strong></td><td>Open, Closed</td><td>Revoked · False positive · Used in tests · Won't fix</td><td>Path in <code>secret_scanning.yml</code>; custom pattern edited or deleted</td></tr>
+        <tr><td><strong>Dependabot</strong></td><td>Open, Fixed, Dismissed, Auto-dismissed</td><td>A fix has already been started · No bandwidth to fix this · Risk is tolerable to this project · This alert is inaccurate or incorrect · Vulnerable code is not actually used</td><td>Dependency upgraded or removed (Fixed); auto-triage rule (Auto-dismissed); advisory withdrawn</td></tr>
+        <tr><td><strong>Push protection bypass</strong></td><td>—</td><td>It's used in tests · It's a false positive · I'll fix it later</td><td>—</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="alert-filters">Alert list filters</h2>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>List</th><th>Useful filters</th></tr></thead>
+      <tbody>
+        <tr><td>Dependabot</td><td><code>is:open</code>, <code>severity:critical</code>, <code>ecosystem:npm</code>, <code>package:NAME</code>, <code>scope:runtime</code>, <code>relationship:direct</code>, <code>has:patch</code>, <code>sort:epss-percentage</code>, <code>resolution:auto-dismiss</code></td></tr>
+        <tr><td>Code scanning</td><td><code>is:open</code>, <code>tool:CodeQL</code>, <code>severity:high</code>, <code>branch:main</code>, <code>pr:123</code>, <code>tag:security</code>, <code>language:java</code></td></tr>
+        <tr><td>Secret scanning</td><td><code>is:open</code>, <code>validity:active</code>, <code>secret-type:NAME</code>, <code>provider:NAME</code>, <code>bypassed:true</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ================================================================= -->
+  <h2 id="rest-endpoints">REST endpoints</h2>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Area</th><th>Endpoints</th></tr></thead>
+      <tbody>
+        <tr><td>Code scanning</td><td><code>/repos/O/R/code-scanning/alerts</code> (+ <code>/NUMBER</code>, <code>/NUMBER/instances</code>), <code>/analyses</code>, <code>POST /sarifs</code>, <code>/default-setup</code>; <code>/orgs/O/code-scanning/alerts</code></td></tr>
+        <tr><td>Secret scanning</td><td><code>/repos/O/R/secret-scanning/alerts</code> (+ <code>/NUMBER/locations</code>), <code>POST /push-protection-bypasses</code>, <code>/scan-history</code>; <code>/orgs/O/secret-scanning/alerts</code></td></tr>
+        <tr><td>Dependabot</td><td><code>/repos/O/R/dependabot/alerts</code>, <code>/orgs/O/dependabot/alerts</code>, <code>/enterprises/E/dependabot/alerts</code></td></tr>
+        <tr><td>Configurations</td><td><code>/orgs/O/code-security/configurations</code> (+ <code>/attach</code>, <code>/defaults</code>); <code>/enterprises/E/code-security/configurations</code></td></tr>
+        <tr><td>Dependency graph</td><td><code>/repos/O/R/dependency-graph/sbom/generate-report</code>, <code>…/fetch-report/ID</code>, <code>POST /repos/O/R/dependency-graph/snapshots</code> (submission)</td></tr>
+        <tr><td>Advisories</td><td><code>/repos/O/R/security-advisories</code> (+ <code>/reports</code>, <code>/GHSA_ID/forks</code>, <code>/GHSA_ID/cve</code>); <code>/advisories</code> (global)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2 id="webhook-events">Webhook events</h2>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Event</th><th>Fires when</th></tr></thead>
+      <tbody>
+        <tr><td><code>code_scanning_alert</code></td><td><code>created</code>, <code>fixed</code>, <code>appeared_in_branch</code>, <code>closed_by_user</code>, <code>reopened</code>, <code>reopened_by_user</code>, <code>updated_assignment</code></td></tr>
+        <tr><td><code>secret_scanning_alert</code></td><td><code>created</code>, <code>resolved</code>, <code>reopened</code>, <code>validated</code>, <code>publicly_leaked</code>, <code>assigned</code>, <code>unassigned</code></td></tr>
+        <tr><td><code>secret_scanning_alert_location</code></td><td>A known secret found in a new place</td></tr>
+        <tr><td><code>secret_scanning_scan</code></td><td>A scan completed</td></tr>
+        <tr><td><code>dependabot_alert</code></td><td><code>created</code>, <code>dismissed</code>, <code>fixed</code>, <code>reopened</code>, <code>auto_dismissed</code>, <code>auto_reopened</code>, <code>reintroduced</code>, <code>withdrawn</code>, <code>assignees_changed</code></td></tr>
+        <tr><td><code>repository_advisory</code></td><td><code>reported</code> (private report), <code>published</code></td></tr>
+        <tr><td><code>security_advisory</code></td><td>A global advisory is published, updated or withdrawn (GitHub Apps)</td></tr>
+        <tr><td><code>security_and_analysis</code></td><td>A security feature is enabled or disabled on a repository</td></tr>
+        <tr><td><code>repository_vulnerability_alert</code></td><td>Deprecated — use <code>dependabot_alert</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ================================================================= -->
+  <h2 id="who-can-do-what">Who can do what</h2>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Action</th><th>Write</th><th>Repo admin</th><th>Security manager</th><th>Org owner</th></tr></thead>
+      <tbody>
+        <tr><td>See and dismiss code scanning alerts</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+        <tr><td>See and dismiss Dependabot alerts</td><td>✓</td><td>✓</td><td>✓</td><td>✓</td></tr>
+        <tr><td>See and close secret scanning alerts</td><td>— (unless granted)</td><td>✓</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Enable features on a repository</td><td>—</td><td>✓</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Create security configurations, custom org patterns</td><td>—</td><td>—</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Create campaigns, see the full security overview</td><td>—</td><td>—</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Bypass push protection while delegated bypass is on</td><td>— (request)</td><td>— (unless listed)</td><td>✓</td><td>✓</td></tr>
+        <tr><td>Assign the security manager role</td><td>—</td><td>—</td><td>—</td><td>✓</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <Callout type="note" title="Custom roles change the picture">
+    <p>
+      Every row above can be granted more narrowly with a custom role's fine-grained permissions. When a question names a
+      custom role, read its permissions rather than its base role. Detail on the
+      <a href={`${href('skill-6-administration')}#roles-and-permissions`}>administration page</a>.
+    </p>
+  </Callout>
+</NoteLayout>

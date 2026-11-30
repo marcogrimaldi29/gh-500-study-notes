@@ -1,0 +1,42 @@
+---
+import Octicon from './Octicon.astro';
+
+/**
+ * The bordered details panel of a security alert or advisory — small muted
+ * labels over monospace values — laid out as one row of cells. Each note page
+ * opens with one (skill, weighting, skills-measured revision, sections), and
+ * the home page's "Exam at a glance" uses the same cells, so the two read as
+ * one component.
+ *
+ * Ported from the GH-200 notes' run-summary strip. It takes no colour beyond
+ * the page accent on the first cell's product Octicon, and wraps to two
+ * columns on phones.
+ */
+export interface Cell {
+  label: string;
+  value: string | number;
+  /** Octicon before the value, drawn in the page accent. */
+  icon?: string;
+}
+
+interface Props {
+  cells: Cell[];
+  class?: string;
+}
+
+const { cells, class: className } = Astro.props;
+---
+
+<dl class:list={['alert-details', `ad-${cells.length}`, className]}>
+  {
+    cells.map((c) => (
+      <div class="ad-cell">
+        <dt class="ad-label">{c.label}</dt>
+        <dd class="ad-value">
+          {c.icon && <Octicon name={c.icon} class="ad-icon" />}
+          <span>{c.value}</span>
+        </dd>
+      </div>
+    ))
+  }
+</dl>

@@ -1,0 +1,253 @@
+---
+import NoteLayout from '../../layouts/NoteLayout.astro';
+import Callout from '../../components/Callout.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
+import Mermaid from '../../components/Mermaid.astro';
+import Severity from '../../components/Severity.astro';
+import { href } from '../../lib/urls';
+
+const pvr = `
+flowchart LR
+  R["Private report"] --> D["Draft advisory<br/>fix in private fork"]
+  D --> C["CVE from GitHub<br/>as a CNA"]
+  C --> P["Publish advisory<br/>and the fix"]
+  P --> A["Dependabot alerts<br/>for dependents"]:::control
+`;
+
+const enforcement = `
+flowchart TB
+  subgraph ORG["Organisation ruleset · all repositories"]
+    direction LR
+    CSR["Require code scanning<br/>results"]:::control ~~~ RSC["Require status checks<br/>dependency review"]:::control ~~~ SSR["Require secret scanning<br/>alerts resolved"]:::control
+  end
+  subgraph CONF["Enforced security configuration"]
+    direction LR
+    PP["Push protection on"] ~~~ DS["Default setup on"] ~~~ DA["Dependabot alerts on"]
+  end
+  CONF ~~~ ORG
+`;
+
+const bulkDismiss = `# Dismiss every open alert from a rule that does not apply here, with a reason and a comment
+gh api --paginate "repos/octo-org/web/code-scanning/alerts?state=open&tool_name=CodeQL" \\
+  --jq '.[] | select(.rule.id == "js/missing-rate-limiting") | .number' |
+while read -r n; do
+  gh api -X PATCH "repos/octo-org/web/code-scanning/alerts/$n" \\
+    -f state=dismissed -f dismissed_reason="won't fix" \\
+    -f dismissed_comment="Rate limiting is enforced by the API gateway (SEC-1432)."
+done`;
+---
+
+<NoteLayout
+  slug="skill-5-security-operations"
+  description="GH-500 Skill 5, Security operations: CVE, CWE and GitHub Security Advisories, private vulnerability reporting and repository advisories, end-to-end remediation, severity-based rulesets and SLAs, campaigns and bulk alert management, automated dismissal and documentation, tailoring CodeQL query suites to risk, roles and delegated exceptions, cross-suite rulesets and shifting left."
+  intro="Turning on the scanners is the easy part. Security operations is what happens next: deciding what matters, fixing it in order, documenting what you chose not to fix, tuning detection to your real risks, and building the rules that stop the same problems coming back — across every team, not one repository at a time."
+>
+  <!-- ================================================================= -->
+  <h2 id="vulnerability-context">Understand vulnerability context and remediation frameworks</h2>
+
+  <h3 id="cve-cwe-ghsa">CVE, CWE and GitHub Security Advisories</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th></th><th>CVE</th><th>CWE</th><th>GHSA</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Identifies</strong></td><td>One vulnerability in one product</td><td>A class of weakness</td><td>One advisory in the GitHub Advisory Database</td></tr>
+        <tr><td><strong>Format</strong></td><td><code>CVE-2021-44228</code></td><td><code>CWE-79</code></td><td><code>GHSA-jfh8-c2jp-5v3q</code></td></tr>
+        <tr><td><strong>Issued by</strong></td><td>A CVE Numbering Authority (CNA) — GitHub is one</td><td>MITRE's catalogue</td><td>GitHub, for every advisory, with or without a CVE</td></tr>
+        <tr><td><strong>Used for</strong></td><td>Cross-tool references, auto-triage criteria</td><td>Code scanning rule tags, query selection, campaign themes</td><td>Dependabot alerts, <code>allow-ghsas</code>, auto-triage criteria</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Advisories come in two flavours. <strong>Global advisories</strong> live in the GitHub Advisory Database (reviewed,
+    unreviewed, malware) and drive Dependabot. <strong>Repository security advisories</strong> are how a maintainer
+    privately discusses, fixes and publishes a vulnerability in their own project — and, once published and reviewed,
+    they become global advisories that alert everyone downstream.
+  </p>
+
+  <h3 id="private-vulnerability-reporting">Private vulnerability reporting and repository advisories</h3>
+  <Mermaid
+    code={pvr}
+    caption="Coordinated disclosure on GitHub. A researcher reports privately instead of opening a public issue; the maintainers fix it in a temporary private fork, request a CVE from GitHub, and publish. The published advisory then reaches every dependent repository as a Dependabot alert."
+  />
+  <ul>
+    <li><strong>Private vulnerability reporting</strong> is enabled by a repository admin — or for many repositories by an owner or security manager, including through a security configuration. Reporters then get a <strong>Report a vulnerability</strong> button instead of filing public issues.</li>
+    <li><strong>Draft advisories</strong> can be created by admins and security managers; collaborators can be added to the advisory without repository access.</li>
+    <li>A <strong>temporary private fork</strong> keeps the fix out of public view until release.</li>
+    <li><strong>CVE requests</strong> are made from the advisory, for public repositories, by an admin or security manager.</li>
+    <li>A <code>SECURITY.md</code> security policy tells reporters how to reach you; it is free on every repository.</li>
+  </ul>
+
+  <h3 id="end-to-end-remediation">End-to-end remediation across alerts and advisories</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Stage</th><th>Code scanning</th><th>Secret scanning</th><th>Dependabot</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Detect</strong></td><td>Scan on PR, push, schedule</td><td>History scan, push protection</td><td>Advisory × dependency graph</td></tr>
+        <tr><td><strong>Triage</strong></td><td>Security severity, CWE, paths, exposure of the code</td><td>Validity, public leak, scope</td><td>Severity, EPSS, scope, reachability</td></tr>
+        <tr><td><strong>Fix</strong></td><td>Code change; Copilot Autofix</td><td><strong>Revoke and rotate</strong></td><td>Upgrade; security update PR</td></tr>
+        <tr><td><strong>Verify</strong></td><td>Rescan marks it Fixed</td><td>Validity becomes inactive</td><td>Merge marks it Fixed</td></tr>
+        <tr><td><strong>Record</strong></td><td>Dismiss reason and comment if not fixed</td><td>Close as Revoked; incident notes</td><td>Dismiss reason, or auto-triage rule</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ================================================================= -->
+  <h2 id="prioritize-at-scale">Prioritise and manage security work at scale</h2>
+
+  <h3 id="severity-and-remediation-rulesets">Define, prioritise and enforce severity and remediation rules</h3>
+  <p>
+    A remediation policy says what must be fixed, by when, and what may never merge. A typical one: <Severity level="critical" />
+    in 7 days, <Severity level="high" /> in 30, the rest in the normal backlog — with <strong>EPSS</strong> and
+    <strong>validity</strong> pulling an alert forward. Write it down, then make GitHub enforce the parts it can:
+  </p>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Policy</th><th>GitHub mechanism</th></tr></thead>
+      <tbody>
+        <tr><td>No new high-severity code findings reach <code>main</code></td><td>Ruleset rule <strong>Require code scanning results</strong>, tool CodeQL, security alerts "High or higher"</td></tr>
+        <tr><td>No new vulnerable or disallowed-licence dependencies</td><td>Dependency review action with <code>fail-on-severity</code> and <code>allow-licenses</code>, required via a ruleset's status-check rule</td></tr>
+        <tr><td>No new secrets</td><td>Push protection with delegated bypass; ruleset <strong>Require secret scanning alerts are resolved</strong> (preview)</td></tr>
+        <tr><td>Every repository has the controls on</td><td>An <strong>enforced</strong> security configuration, default for new repositories</td></tr>
+        <tr><td>Low-value noise never reaches a human</td><td>Dependabot auto-triage rules, CodeQL <code>query-filters</code>, <code>secret_scanning.yml</code></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Rulesets can target repositories by name pattern or by <strong>custom property</strong> (for example
+    <code>risk-tier: high</code>), so stricter rules apply where the risk is.
+  </p>
+
+  <h3 id="campaigns-and-bulk">Campaign-based remediation and bulk alert management</h3>
+  <p>
+    Campaigns work best around a <strong>theme</strong> developers can learn from — one CWE class, one secret type, one
+    framework — rather than "all critical alerts". Keep them small enough to finish (the limit is 1,000 alerts), give
+    them a manager who can answer questions and a realistic due date, and let Copilot Autofix draft the fixes. Track them
+    in the security overview's <strong>Campaigns</strong> view; the Remediation tab of the overview shows whether the
+    backlog is shrinking.
+  </p>
+  <p>
+    For bulk changes that are <em>not</em> fixes — closing a rule that does not apply, reassigning after a re-org — use
+    the alert list's bulk actions or the REST API:
+  </p>
+  <CodeBlock lang="bash" label="gh api" code={bulkDismiss} />
+
+  <h3 id="automated-dismissal-and-documentation">Automated dismissal and documentation practices</h3>
+  <ul>
+    <li><strong>Prefer not raising the alert</strong> over dismissing it: <code>paths-ignore</code> and <code>query-filters</code> in the CodeQL configuration, <code>paths-ignore</code> in <code>secret_scanning.yml</code>.</li>
+    <li><strong>Automate the dismissals you do want:</strong> Dependabot auto-triage rules (GitHub presets, or custom rules on severity, EPSS, scope, ecosystem, package) — their closures are labelled auto-dismissed and reopen if conditions change.</li>
+    <li><strong>Document every manual dismissal:</strong> reason plus a comment naming the evidence and a ticket, so an auditor — or you in a year — can tell a decision from a shortcut.</li>
+    <li><strong>Review dismissed alerts on a schedule</strong>, and use delegated dismissal so closing is a reviewed decision.</li>
+    <li>Dismissals, bypasses and setting changes all land in the <strong>audit log</strong>.</li>
+  </ul>
+
+  <!-- ================================================================= -->
+  <h2 id="customize-detection">Customise and optimise security detection</h2>
+
+  <h3 id="query-suites-and-languages">Customise CodeQL query suites and language-specific analysis</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Suite</th><th>What it runs</th><th>Choose it when</th></tr></thead>
+      <tbody>
+        <tr><td><code>default</code> (code-scanning)</td><td>High-precision security queries</td><td>You want few false positives — the default for default setup</td></tr>
+        <tr><td><code>security-extended</code></td><td>Default plus more security queries with lower precision or severity</td><td>Higher-risk code where a few more false positives are worth it ("Extended" in default setup)</td></tr>
+        <tr><td><code>security-and-quality</code></td><td>Security-extended plus maintainability and reliability queries</td><td>You also want code-quality findings in the same list</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Analysis is <strong>per language</strong>: each matrix job can take its own build mode, configuration and packs.
+    <strong>Model packs</strong> describe your frameworks' sources, sinks and sanitizers so CodeQL follows data through
+    code it would otherwise treat as opaque; <strong>threat models</strong> decide whether local sources — files,
+    environment variables, command-line arguments — count as untrusted as well as remote ones. Custom queries cover APIs
+    only your organisation uses. The syntax is on the <a href={`${href('skill-4-code-security')}#advanced-configuration`}>Code
+    Security page</a>.
+  </p>
+
+  <h3 id="tailor-to-risk">Tailor detection to organisational risk profiles</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Risk profile</th><th>Detection choices</th></tr></thead>
+      <tbody>
+        <tr><td>Internet-facing, regulated</td><td><code>security-extended</code>, local threat model, required code scanning results, push protection with delegated bypass, dependency review at <code>moderate</code></td></tr>
+        <tr><td>Internal tools</td><td>Default suite, push protection, Dependabot alerts with auto-triage of development dependencies</td></tr>
+        <tr><td>Proprietary tokens in use</td><td>Organisation-level custom patterns with push protection</td></tr>
+        <tr><td>Large legacy backlog</td><td>Prevention on new code first (PR checks), then themed campaigns for the backlog</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Encode the tiers as <strong>custom properties</strong> on repositories, then target security configurations and
+    rulesets at each tier.
+  </p>
+
+  <!-- ================================================================= -->
+  <h2 id="collaborate-and-govern">Collaborate across roles and enforce governance</h2>
+
+  <h3 id="roles-exceptions-ownership">Security roles, delegated exceptions and alert ownership</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Exception</th><th>Who asks</th><th>Who decides</th></tr></thead>
+      <tbody>
+        <tr><td>Push a secret past push protection</td><td>The pusher, via a bypass request</td><td>The bypass list (delegated bypass)</td></tr>
+        <tr><td>Close a code or secret scanning alert</td><td>Anyone who can see it, via a dismissal request</td><td>Reviewers (delegated alert dismissal)</td></tr>
+        <tr><td>Merge despite a ruleset</td><td>An actor on the ruleset's bypass list — "always" or "for pull requests only"</td><td>The ruleset's bypass list</td></tr>
+        <tr><td>Change an enforced feature</td><td>—</td><td>Only the owner of the enforced configuration</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    <strong>Ownership</strong> means an assignee on every alert that matters: assign alerts to people with write access
+    (or to an AI agent), let campaigns notify the owning teams, and route fixes through <code>CODEOWNERS</code> review.
+    The <strong>security manager</strong> role lets a security team do all of this across the organisation without
+    owner rights.
+  </p>
+
+  <h3 id="collaboration">Collaboration on alerts and campaigns across teams</h3>
+  <ul>
+    <li>Link an alert to an <strong>issue</strong> in the team's normal tracker; comment on the alert timeline.</li>
+    <li>Campaigns notify developers with write access to included repositories, can create an issue per repository, and name a <strong>campaign manager</strong> for questions.</li>
+    <li><strong>Security champions</strong> in each team, given triage rights through a custom role, scale the security team's reach.</li>
+    <li>Webhooks and the API connect alerts to SIEM, ticketing and chat so no one has to poll the UI.</li>
+  </ul>
+
+  <h3 id="cross-suite-enforcement">Cross-suite rulesets, policies and enforcement</h3>
+  <Mermaid
+    code={enforcement}
+    caption="Two enforcement layers. An enforced security configuration guarantees the scanners are on and cannot be switched off by repository admins; organisation rulesets turn their results into merge rules for every targeted repository."
+  />
+  <ul>
+    <li><strong>Rulesets</strong> exist at repository, organisation and enterprise level; branch rulesets gate merges, <strong>push rulesets</strong> restrict file paths, extensions and sizes on private and internal repositories.</li>
+    <li>Ruleset <strong>bypass lists</strong> can hold repository roles, teams, GitHub Apps and Dependabot, in "always allow" or "for pull requests only" mode.</li>
+    <li><strong>Enterprise policies</strong> decide whether organisations may use the products at all and can enforce configurations across organisations.</li>
+  </ul>
+
+  <!-- ================================================================= -->
+  <h2 id="shift-left">Shift left and strengthen preventive security</h2>
+  <p>
+    The cheapest vulnerability is the one that never merges. GitHub's three pre-merge controls map one to one onto the
+    three product areas:
+  </p>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Risk</th><th>Prevention</th><th>When</th></tr></thead>
+      <tbody>
+        <tr><td>Secrets</td><td><strong>Push protection</strong> (repository and user level)</td><td>Before the commit reaches GitHub</td></tr>
+        <tr><td>Dependencies</td><td><strong>Dependency review</strong> and its action</td><td>In the pull request</td></tr>
+        <tr><td>Code</td><td><strong>Code scanning on pull requests</strong> with Copilot Autofix</td><td>In the pull request</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Measure it in the security overview's <strong>Prevention</strong> tab — secrets blocked, vulnerabilities fixed in pull
+    requests — and push it further left still with CodeQL and Copilot in the editor.
+  </p>
+
+  <Callout type="exam" title="Traps on this skill">
+    <ul>
+      <li>A <strong>CWE</strong> is a category; a <strong>CVE</strong> is an instance; a <strong>GHSA</strong> exists even without a CVE.</li>
+      <li>Repository advisories are <strong>private until published</strong>; only published, reviewed advisories alert dependents.</li>
+      <li>Rulesets <strong>gate merges</strong>; security configurations <strong>turn features on</strong> — different tools.</li>
+      <li><code>security-and-quality</code> is a superset of <code>security-extended</code>, which is a superset of the default. More in <a href={href('exam-tips')}>Exam tips</a>.</li>
+    </ul>
+  </Callout>
+</NoteLayout>

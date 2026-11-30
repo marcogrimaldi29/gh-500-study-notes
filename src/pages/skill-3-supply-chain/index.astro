@@ -1,0 +1,339 @@
+---
+import NoteLayout from '../../layouts/NoteLayout.astro';
+import AlertState from '../../components/AlertState.astro';
+import Callout from '../../components/Callout.astro';
+import CodeBlock from '../../components/CodeBlock.astro';
+import Mermaid from '../../components/Mermaid.astro';
+import Severity from '../../components/Severity.astro';
+import { href } from '../../lib/urls';
+
+const graph = `
+flowchart LR
+  subgraph IN["What feeds the graph"]
+    direction TB
+    MAN["Manifests and lockfiles<br/>parsed on every push"] ~~~ API["Dependency submission API<br/>build-time snapshots"] ~~~ AUTO["Automatic dependency<br/>submission"]
+  end
+  IN --> DG["Dependency graph"]
+  DG --> ALERTS["Dependabot alerts"]
+  DG --> REVIEW["Dependency review"]
+  DG --> SBOM["SBOM export · SPDX"]
+`;
+
+const reviewWorkflow = `name: Dependency review
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+  pull-requests: write    # only needed for comment-summary-in-pr
+
+jobs:
+  dependency-review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/dependency-review-action@v5
+        with:
+          fail-on-severity: high          # low | moderate | high | critical
+          fail-on-scopes: runtime         # development dependencies may pass
+          allow-licenses: MIT, Apache-2.0, BSD-2-Clause, BSD-3-Clause, ISC
+          comment-summary-in-pr: on-failure
+          show-openssf-scorecard: true`;
+
+const dependabotYml = `version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+      time: "06:00"
+    open-pull-requests-limit: 10
+    cooldown:
+      default-days: 3             # let a new release settle before proposing it
+      semver-major-days: 14
+    groups:
+      minor-and-patch:            # one PR for routine version updates
+        applies-to: version-updates
+        update-types: ["minor", "patch"]
+      security-fixes:             # one PR for all security updates
+        applies-to: security-updates
+        patterns: ["*"]
+    ignore:
+      - dependency-name: "express"
+        update-types: ["version-update:semver-major"]
+    labels: ["dependencies"]
+    commit-message:
+      prefix: "deps"
+      include: "scope"
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"`;
+
+const autoMerge = `name: Dependabot auto-merge
+
+on: pull_request
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  auto-merge:
+    runs-on: ubuntu-latest
+    if: github.event.pull_request.user.login == 'dependabot[bot]'
+    steps:
+      - id: meta
+        uses: dependabot/fetch-metadata@25dd0e34f4fe68f24cc83900b1fe3fe149efef98 # v3.1.0
+      - if: steps.meta.outputs.update-type == 'version-update:semver-patch'
+        env:
+          PR_URL: \${{ github.event.pull_request.html_url }}
+          GH_TOKEN: \${{ secrets.GITHUB_TOKEN }}
+        run: gh pr merge --auto --squash "$PR_URL"`;
+
+const sbomApi = `# Ask GitHub to generate an SPDX SBOM (asynchronous) …
+gh api repos/octo-org/web/dependency-graph/sbom/generate-report
+# … then fetch it with the id from the sbom_url it returns (202 while processing, 302 when ready)
+gh api repos/octo-org/web/dependency-graph/sbom/fetch-report/SBOM_UUID`;
+---
+
+<NoteLayout
+  slug="skill-3-supply-chain"
+  description="GH-500 Skill 3, Configure and use supply chain security (formerly Dependabot and Dependency Review): the dependency graph and dependency submission, SBOM export formats and API, the GitHub Advisory Database, Dependabot alerts with EPSS, security and version updates, grouping, cooldowns and auto-triage rules, dependency review and its action, permissions, Dependabot secrets, webhooks and integrations."
+  intro="Most of the code you ship, you did not write. Supply chain security is about knowing exactly what you depend on, hearing the moment one of those dependencies becomes dangerous, fixing it with the smallest safe change, and stopping new risk at the pull request — mostly with features every plan already has."
+>
+  <Callout type="rename" title="Dependabot and dependency review are now 'supply chain security'">
+    <p>
+      The skill was called "Configure and use dependency management" and later "Dependabot/Dependency Review". The
+      features keep their names; the skill area is now <strong>supply chain security</strong>. Unlike the other two areas
+      it is mostly <strong>free</strong>: the dependency graph, SBOM export, Dependabot alerts and Dependabot updates come
+      with every plan. Dependency review on private repositories and custom auto-triage rules need <strong>Code
+      Security</strong>.
+    </p>
+  </Callout>
+
+  <!-- ================================================================= -->
+  <h2 id="understand-and-manage-risk">Understand and manage dependency and supply chain risks</h2>
+
+  <h3 id="comprehensive-dependency-security">Comprehensive dependency security: tools, databases, SBOMs</h3>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Tool</th><th>Job</th></tr></thead>
+      <tbody>
+        <tr><td><strong>Dependency graph</strong></td><td>The inventory: every direct and transitive dependency, per manifest, plus who depends on you.</td></tr>
+        <tr><td><strong>GitHub Advisory Database</strong></td><td>The knowledge: vulnerabilities and malware by package and version range, each with a GHSA ID.</td></tr>
+        <tr><td><strong>Dependabot alerts</strong></td><td>The match: inventory × knowledge, one alert per vulnerability per manifest.</td></tr>
+        <tr><td><strong>Dependabot security updates</strong></td><td>The fix: a PR to the minimum patched version.</td></tr>
+        <tr><td><strong>Dependabot version updates</strong></td><td>The hygiene: scheduled PRs that keep dependencies current, so security fixes are small jumps.</td></tr>
+        <tr><td><strong>Dependency review</strong></td><td>The gate: what a pull request adds or changes, before it merges.</td></tr>
+        <tr><td><strong>SBOM export</strong></td><td>The evidence: a machine-readable inventory for customers, auditors and regulators.</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    The <strong>GitHub Advisory Database</strong> has three kinds of advisory. <strong>GitHub-reviewed</strong> advisories
+    have been curated — ecosystem, package and affected versions confirmed — and are the ones that raise Dependabot
+    alerts. <strong>Unreviewed</strong> advisories come straight from feeds such as the National Vulnerability Database
+    and do not alert. <strong>Malware</strong> advisories flag malicious packages and raise <strong>malware
+    alerts</strong> where those are enabled. Each advisory carries a GHSA ID, a CVSS score, CWEs, EPSS data and the
+    patched versions.
+  </p>
+
+  <h3 id="dependency-graph">Generate and interpret the dependency graph</h3>
+  <Mermaid
+    code={graph}
+    caption="Three ways in, three ways out. Manifests give declared dependencies; lockfiles and build-time submissions add the transitive ones. Everything downstream — alerts, review, SBOM — is only as good as the graph."
+  />
+  <ul>
+    <li><strong>Enable:</strong> on by default for public repositories; on private ones, <strong>Settings → Advanced Security → Dependency graph</strong> (it gives GitHub read-only access to manifest and lock files).</li>
+    <li><strong>Static parsing:</strong> supported manifests and lockfiles are parsed on every push to the default branch. A manifest without a lockfile shows only <strong>direct</strong> dependencies.</li>
+    <li><strong>Dependency submission API:</strong> for ecosystems resolved at build time (Gradle, Maven, Go, sbt…), a workflow submits a snapshot of what the build actually resolved, using a ready-made action or the Component Detection action.</li>
+    <li><strong>Automatic dependency submission:</strong> a setting that runs that submission for you on GitHub Actions (needs Actions enabled; self-hosted runners must be Linux or macOS with the <code>dependency-submission</code> label).</li>
+    <li><strong>Reading it:</strong> <strong>Insights → Dependency graph</strong> lists <strong>Dependencies</strong> (per manifest, with licence and any vulnerabilities) and, for public repositories, <strong>Dependents</strong>. Each dependency is <strong>direct</strong> or <strong>transitive</strong>, and <strong>runtime</strong> or <strong>development</strong> — both matter for prioritising.</li>
+  </ul>
+
+  <h3 id="sbom">SBOM usage: export options, formats and context</h3>
+  <p>
+    GitHub exports the dependency graph as an <strong>SPDX</strong> JSON SBOM:
+  </p>
+  <ul>
+    <li><strong>UI:</strong> <strong>Insights → Dependency graph → Dependencies → Export SBOM</strong>, downloaded in the browser. Anyone with read access can export.</li>
+    <li><strong>REST API:</strong> generation is asynchronous — request a report, then fetch it. The older single-call <code>GET …/dependency-graph/sbom</code> endpoint was closed down on 13 November 2026.</li>
+    <li><strong>GitHub Actions:</strong> generate an SBOM at build time — for example with Anchore's SBOM action (Syft) or the Microsoft SBOM tool — attach it as an artifact, and optionally submit it back to the dependency graph. <strong>CycloneDX</strong> SBOMs come from these tools; GitHub's own export is SPDX.</li>
+  </ul>
+  <CodeBlock lang="bash" label="gh api" code={sbomApi} />
+  <p>
+    An SBOM is a snapshot of <em>what</em> is in a release; pair it with <strong>artifact attestations</strong> (signed
+    build provenance) to say <em>how</em> it was built. Regulators and enterprise customers increasingly ask for both.
+  </p>
+
+  <!-- ================================================================= -->
+  <h2 id="detect-prioritize-respond">Detect, prioritise and respond to supply chain alerts</h2>
+
+  <h3 id="alerts-and-security-updates">Dependabot alerts and security updates</h3>
+  <p>
+    A Dependabot alert names the vulnerable package and ecosystem, the manifest, the affected and patched version ranges,
+    the advisory (GHSA, CVE, CWEs, CVSS vector and score), the <strong>EPSS</strong> score and percentile, and whether the
+    dependency is direct or transitive, runtime or development. Severities are <Severity level="critical" />
+    <Severity level="high" /> <Severity level="moderate" /> <Severity level="low" />.
+  </p>
+  <p><strong>Prioritising.</strong> CVSS says how bad a flaw <em>could</em> be; EPSS says how likely it is to be exploited soon. Use both:</p>
+  <ul>
+    <li>The default sort, <strong>Most important</strong>, weighs CVSS, the dependency's scope and — where GitHub can tell — whether your code calls the vulnerable function.</li>
+    <li><code>sort:epss-percentage</code> and the <code>epss_percentage</code> filter surface the alerts attackers are most likely to use.</li>
+    <li>Filters such as <code>scope:runtime</code>, <code>relationship:direct</code>, <code>has:patch</code> and <code>severity:critical</code> cut the list to what matters and what can be fixed today.</li>
+  </ul>
+  <p>
+    <strong>Security updates.</strong> Enable <strong>Dependabot security updates</strong> in <strong>Settings → Advanced
+    Security</strong>, and for every open alert with a patch Dependabot opens a pull request to the <strong>minimum
+    patched version</strong>. Security updates always target the <strong>default branch</strong>, have their own limit of
+    <strong>10</strong> open pull requests, ignore <code>cooldown</code>, and can be <strong>grouped</strong> — per
+    ecosystem across directories from settings, or with <code>applies-to: security-updates</code> groups in
+    <code>dependabot.yml</code>. When an update cannot be made (a conflicting peer dependency, a private registry with no
+    credentials), the alert shows the error.
+  </p>
+
+  <h3 id="remediate-through-pull-requests-and-campaigns">Remediate through pull requests and campaigns</h3>
+  <p>
+    At repository level remediation is a pull request: Dependabot's, a developer's, or — where enabled — one drafted by an
+    AI coding agent assigned to the alert. Dependabot PRs respond to comment commands such as
+    <code>@dependabot rebase</code>, <code>@dependabot recreate</code> and <code>@dependabot ignore this major
+    version</code>. When the PR merges and the vulnerable version leaves the manifest, the alert becomes
+    <AlertState state="fixed" /> on its own.
+  </p>
+  <p>
+    At organisation scale the levers are security configurations that switch security updates on everywhere, grouped
+    updates that turn fifty PRs into one, and auto-triage rules that clear the noise. Campaigns, as documented today,
+    target code scanning and secret scanning alerts — see the
+    <a href={`${href('skill-1-security-suites')}#security-campaigns`}>campaigns section</a> for how they are configured.
+  </p>
+
+  <h3 id="auto-triage-rules">Auto-dismiss behaviour: Dependabot auto-triage rules</h3>
+  <p>
+    <strong>Dependabot rules</strong> (<strong>Settings → Advanced Security → Dependabot rules</strong>) act on alerts
+    automatically. Two <strong>GitHub presets</strong> exist on every repository:
+  </p>
+  <ul>
+    <li><strong>Dismiss low impact issues for development-scoped dependencies</strong> — npm development dependencies with issues unlikely to matter outside development. On by default for public repositories, opt-in for private.</li>
+    <li><strong>Dismiss package malware alerts</strong> — off by default.</li>
+  </ul>
+  <p>
+    <strong>Custom rules</strong> (free on public repositories, Code Security on private) match on severity, package name,
+    ecosystem, CVE, CWE, GHSA, EPSS, dependency scope, patch availability and — at repository level — manifest path. Their
+    action is to <strong>dismiss</strong> indefinitely, to <strong>dismiss until a patch is available</strong>, or to
+    <strong>open a pull request</strong>. Repository admins create them for one repository; organisation owners and
+    security managers create them for many, either <em>enforced</em> (admins cannot change them) or <em>enabled</em>
+    (admins can switch them off). Organisation rules win on conflict, and dismiss rules run before pull-request rules.
+  </p>
+  <p>
+    Alerts closed this way show as <AlertState state="auto-dismissed" /> (<code>resolution:auto-dismiss</code>): still
+    listed, still filterable, reopenable by hand, and <strong>reopened automatically</strong> if the dependency's scope or
+    the advisory changes.
+  </p>
+
+  <!-- ================================================================= -->
+  <h2 id="secure-dependencies-during-development">Secure dependencies during development</h2>
+
+  <h3 id="dependency-review">Dependency review: pre-merge checks, licences and configuration</h3>
+  <p>
+    <strong>Dependency review</strong> shows, on a pull request's <strong>Files changed</strong> tab, a rich diff of every
+    added, removed or changed dependency — including transitive changes in lockfiles — with release dates, popularity,
+    licences and known vulnerabilities. It needs the dependency graph, is free on public repositories and needs
+    <strong>Code Security</strong> (or GitHub Advanced Security) on private ones.
+  </p>
+  <p>
+    Seeing it is not enforcing it. To <strong>block</strong> a merge, run the <strong>dependency review action</strong>
+    on <code>pull_request</code> and make its check <strong>required</strong> — in branch protection, or in a ruleset's
+    "Require status checks to pass" rule (organisations can also require the workflow across repositories).
+  </p>
+  <CodeBlock file=".github/workflows/dependency-review.yml" code={reviewWorkflow} />
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Input</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>fail-on-severity</code></td><td>Fail on vulnerabilities at or above <code>low</code> (default), <code>moderate</code>, <code>high</code> or <code>critical</code>.</td></tr>
+        <tr><td><code>fail-on-scopes</code></td><td>Which scopes can fail the check: <code>runtime</code> (default), <code>development</code>, <code>unknown</code>.</td></tr>
+        <tr><td><code>allow-licenses</code> / <code>deny-licenses</code></td><td>SPDX licence allow-list or deny-list — <strong>mutually exclusive</strong>; <code>deny-licenses</code> is deprecated. Not on GitHub Enterprise Server.</td></tr>
+        <tr><td><code>allow-dependencies-licenses</code></td><td>Package URLs (purls) excluded from the licence check.</td></tr>
+        <tr><td><code>allow-ghsas</code></td><td>Advisories (GHSA IDs) to ignore.</td></tr>
+        <tr><td><code>deny-packages</code> / <code>deny-groups</code></td><td>Block specific purls, or whole namespaces.</td></tr>
+        <tr><td><code>license-check</code> / <code>vulnerability-check</code></td><td>Turn either half off (both default <code>true</code>).</td></tr>
+        <tr><td><code>comment-summary-in-pr</code></td><td><code>always</code>, <code>on-failure</code> or <code>never</code> (default). Needs <code>pull-requests: write</code>.</td></tr>
+        <tr><td><code>warn-only</code></td><td>Report everything as warnings and never fail — overrides <code>fail-on-severity</code>.</td></tr>
+        <tr><td><code>show-openssf-scorecard</code></td><td>Show OpenSSF Scorecard data for each changed package (default <code>true</code>).</td></tr>
+        <tr><td><code>config-file</code></td><td>Read options from a file — local, or <code>OWNER/REPO/FILE@BRANCH</code> to share one policy across repositories (with <code>external-repo-token</code> if private).</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <Callout type="code-note" title="Current major: v5">
+    <p>
+      <code>actions/dependency-review-action@v5</code> (May 2026) moved the action to the Node 24 runtime and needs
+      Actions runner 2.327.1 or later; inputs are unchanged from v4. Some documentation pages still show <code>@v4</code>.
+    </p>
+  </Callout>
+
+  <h3 id="advanced-update-rules">Advanced dependency update rules</h3>
+  <p>
+    <strong>Version updates</strong> exist only if a <code>dependabot.yml</code> asks for them. The same file also tunes
+    how security update PRs look. The keys the exam uses:
+  </p>
+  <CodeBlock file=".github/dependabot.yml" code={dependabotYml} />
+  <ul>
+    <li><strong>Grouping:</strong> <code>groups</code> collect matching updates into one PR, by <code>patterns</code>, <code>dependency-type</code> or <code>update-types</code>; <code>applies-to</code> chooses version or security updates. <code>multi-ecosystem-groups</code> (top level) can combine ecosystems in one PR.</li>
+    <li><strong>Pacing:</strong> <code>schedule.interval</code> (<code>daily</code>, <code>weekly</code>, <code>monthly</code>, <code>quarterly</code>, <code>semiannually</code>, <code>yearly</code>, <code>cron</code>), <code>open-pull-requests-limit</code> (default 5; <code>0</code> turns version updates off) and <code>cooldown</code> (wait a few days after a release — 3 by default — before proposing it; version updates only).</li>
+    <li><strong>Scope:</strong> <code>allow</code> and <code>ignore</code> by name, dependency type and update type; <code>directories</code> with globs for monorepos.</li>
+    <li><strong>Strategy:</strong> <code>versioning-strategy</code> (how manifest ranges change), <code>rebase-strategy: disabled</code>, <code>target-branch</code> (version updates only), <code>registries</code> for private feeds.</li>
+  </ul>
+
+  <!-- ================================================================= -->
+  <h2 id="policies-permissions-integrations">Configure policies, permissions and integrations</h2>
+
+  <h3 id="permissions-and-assignment">Permissions and role-based alert assignment</h3>
+  <ul>
+    <li><strong>Seeing and dismissing</strong> Dependabot alerts: people with <strong>write</strong> access and above, security managers, owners, and custom roles with <em>View Dependabot alerts</em> or <em>Dismiss or reopen Dependabot alerts</em>.</li>
+    <li><strong>Configuring</strong> Dependabot and its rules: repository admins; organisation owners and security managers through security configurations and organisation rules.</li>
+    <li><strong>Assigning:</strong> alerts can be assigned to people with write access — and, where enabled, to an AI coding agent, which opens a draft PR — so every alert has an owner.</li>
+  </ul>
+  <Callout type="exam" title="Dependabot's pull requests are treated as untrusted">
+    <p>
+      Workflows triggered by Dependabot pull requests get a <strong>read-only</strong> <code>GITHUB_TOKEN</code> and
+      <strong>no Actions secrets</strong>. Credentials Dependabot itself needs — private registries, for example — are
+      stored as <strong>Dependabot secrets</strong> (<strong>Settings → Secrets and variables → Dependabot</strong>) and
+      referenced from <code>registries</code>. A question about a Dependabot PR's workflow "not seeing a secret" is about
+      this.
+    </p>
+  </Callout>
+
+  <h3 id="workflow-management">Workflow management for dependency security</h3>
+  <p>
+    Dependabot's update jobs run on <strong>GitHub Actions</strong> runners. A common pattern is to <strong>auto-merge
+    low-risk updates</strong> once checks pass, reading Dependabot's metadata to decide:
+  </p>
+  <CodeBlock file=".github/workflows/dependabot-auto-merge.yml" code={autoMerge} />
+  <p>
+    <code>dependabot/fetch-metadata</code> is pinned to a commit SHA because it is a third-party action; auto-merge only
+    completes once the branch's required checks — dependency review among them — pass.
+  </p>
+
+  <h3 id="notifications-webhooks-integrations">External notifications, webhooks and integrations</h3>
+  <ul>
+    <li><strong>Notifications:</strong> people who can see alerts and watch the repository get web and email notifications; each user chooses delivery (including a weekly email digest) in their notification settings.</li>
+    <li><strong>Webhooks:</strong> the <code>dependabot_alert</code> event fires on <code>created</code>, <code>dismissed</code>, <code>fixed</code>, <code>reopened</code>, <code>auto_dismissed</code>, <code>auto_reopened</code>, <code>reintroduced</code>, <code>withdrawn</code> and <code>assignees_changed</code>. The older <code>repository_vulnerability_alert</code> event is deprecated.</li>
+    <li><strong>API:</strong> list alerts per repository, organisation or enterprise (<code>GET /orgs/ORG/dependabot/alerts</code>), update one (<code>PATCH</code> to dismiss with a reason), and query GraphQL's <code>vulnerabilityAlerts</code>.</li>
+    <li><strong>Integrations:</strong> feed those events into a SIEM, a ticketing system or chat, and the security overview's Dependabot view for trends.</li>
+  </ul>
+
+  <Callout type="exam" title="Traps on this skill">
+    <ul>
+      <li>Dependabot <strong>alerts and updates are free</strong> on every plan; dependency review on private repositories is <strong>Code Security</strong>.</li>
+      <li>Only <strong>GitHub-reviewed</strong> advisories raise alerts.</li>
+      <li>Version updates need <code>dependabot.yml</code>; security updates need only the setting.</li>
+      <li>Dependency review <strong>shows</strong>; the action plus a required check <strong>blocks</strong>.</li>
+      <li><code>allow-licenses</code> and <code>deny-licenses</code> cannot be combined. More in <a href={href('exam-tips')}>Exam tips</a>.</li>
+    </ul>
+  </Callout>
+</NoteLayout>

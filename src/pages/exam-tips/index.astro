@@ -1,0 +1,190 @@
+---
+import NoteLayout from '../../layouts/NoteLayout.astro';
+import Callout from '../../components/Callout.astro';
+import Mistake from '../../components/Mistake.astro';
+import Severity from '../../components/Severity.astro';
+import { SITE } from '../../data/site';
+import { href } from '../../lib/urls';
+---
+
+<NoteLayout
+  slug="exam-tips"
+  description="GH-500 exam tips and caveats: key numbers and limits, where the study guide, Learn modules and documentation disagree, commonly mistaken topics drawn as open and fixed alerts, a scenario-to-answer table, and a checklist for the night before."
+  intro="The last week's page. Numbers worth memorising, the places where your sources contradict each other, the traps the exam sets most often, and a fast scenario-to-answer drill."
+>
+  <!-- ================================================================= -->
+  <h2 id="key-numbers">Key numbers and limits</h2>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>What</th><th>Number</th></tr></thead>
+      <tbody>
+        <tr><td>Exam length / passing score</td><td>{SITE.facts.minutes} minutes / {SITE.facts.passing}</td></tr>
+        <tr><td>Certification validity</td><td>2 years (see below)</td></tr>
+        <tr><td>Active committer window</td><td>90 days</td></tr>
+        <tr><td>Push protection: time to push after a bypass</td><td>3 hours</td></tr>
+        <tr><td>Delegated bypass request expiry</td><td>7 days</td></tr>
+        <tr><td>Custom patterns</td><td>100 per repository, 500 per organisation or enterprise</td></tr>
+        <tr><td>Custom pattern dry run</td><td>Up to 1,000 results; organisation dry run on all or up to 10 repositories</td></tr>
+        <tr><td><code>secret_scanning.yml</code></td><td>First 1,000 <code>paths-ignore</code> entries; ignored above 1 MB</td></tr>
+        <tr><td>Dependabot open PRs</td><td>Version updates: default 5 (<code>0</code> disables); security updates: 10</td></tr>
+        <tr><td>Dependabot cooldown default</td><td>3 days (version updates only)</td></tr>
+        <tr><td>SARIF</td><td>Version 2.1.0; 10 MB gzipped; 20 runs per file; 25,000 results per run (top 5,000 kept)</td></tr>
+        <tr><td>Security severity bands</td><td><Severity level="critical" /> 9.0+ · <Severity level="high" /> 7.0–8.9 · <Severity level="medium" /> 4.0–6.9 · <Severity level="low" /> 0.1–3.9</td></tr>
+        <tr><td>Security campaign</td><td>Up to 1,000 alerts</td></tr>
+        <tr><td>Default setup weekly scan</td><td>Paused after 6 months with no activity</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ================================================================= -->
+  <h2 id="where-sources-disagree">Where the sources disagree</h2>
+  <p>
+    The notes follow the live documentation. When the study guide, the Learn modules or an older page says something
+    different, this is the list — so that neither version throws you in the exam.
+  </p>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Topic</th><th>One source says</th><th>The documentation says</th></tr></thead>
+      <tbody>
+        <tr><td>Certification expiry</td><td>The study guide's generic table: Microsoft associate, expert and specialty certifications <strong>expire annually</strong></td><td>The GH-500 certification page: GitHub certifications are <strong>valid for two years</strong>; GitHub is moving them to Microsoft's recertification process, and those expiring before it is available are <strong>extended by six months</strong></td></tr>
+        <tr><td>Skill names</td><td>The study guide's documentation links: "secret scanning", "Dependabot", "Code Scanning with CodeQL", "GHAS features"</td><td>Its own skill titles and the docs: Secret Protection, supply chain security, Code Security</td></tr>
+        <tr><td>Campaigns for supply chain alerts</td><td>The study guide: remediate supply chain alerts "through campaigns and pull requests"</td><td>Campaign alert types are code scanning and secret scanning (preview); Dependabot alerts are remediated at scale with security updates, grouping and auto-triage</td></tr>
+        <tr><td>Licensing</td><td>Learn modules: one "GitHub Advanced Security" licence</td><td>Since April 2025: GitHub Secret Protection and GitHub Code Security, sold separately; GHAS is the umbrella</td></tr>
+        <tr><td>Where to click</td><td>Older modules and screenshots: the <strong>Security</strong> tab, <strong>Code security and analysis</strong> settings, "Enable all"</td><td>The <strong>Security and quality</strong> tab, <strong>Settings → Advanced Security</strong>, security configurations</td></tr>
+        <tr><td>Dependency review on public repositories</td><td>One availability table in the docs marks it as needing Code Security</td><td>The prose of the same pages and the billing page: free on public repositories (followed here)</td></tr>
+        <tr><td>Dependency review action version</td><td>Configuration docs examples: <code>@v4</code></td><td>The action's README: <code>@v5</code> (Node 24, May 2026)</td></tr>
+        <tr><td>SBOM via API</td><td>Older material: <code>GET /repos/O/R/dependency-graph/sbom</code></td><td>Closed down on 13 November 2026; use the asynchronous <code>generate-report</code> / <code>fetch-report</code> endpoints</td></tr>
+        <tr><td>What push protection covers</td><td>Older material: command-line pushes</td><td>Command line, web editor commits, file uploads and REST API writes</td></tr>
+        <tr><td>Administration bullets</td><td>The study guide lists two bullets twice, under two headings</td><td>Same skills — covered once on the <a href={href('skill-6-administration')}>administration page</a></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <Callout type="exam" title="Moving targets, as of the last check">
+    <p>
+      Checked on {SITE.checked}. AI-detected secrets in push protection, extended metadata checks, secret scanning
+      campaigns, "Require secret scanning alerts are resolved" and Dependabot reachability were in <strong>public
+      preview</strong>; newer AI features (AI Scan, agentic autofix) are billed in AI credits. The exam mostly tests
+      generally available features, but "commonly used" previews can appear — know what they do, not their release dates.
+    </p>
+  </Callout>
+
+  <!-- ================================================================= -->
+  <h2 id="commonly-mistaken-topics">Commonly mistaken topics</h2>
+  <p>Each trap is drawn as an open alert, and the right answer as the alert that fixed it.</p>
+
+  <Mistake topic="Closing a secret scanning alert">
+    <Fragment slot="trap"><p>Delete the file, push, and the alert resolves itself.</p></Fragment>
+    <Fragment slot="fix"><p>Secret alerts have no "fixed" state — the secret is still in history and every clone. <strong>Revoke</strong> it with the provider, rotate, then close the alert as <em>Revoked</em>.</p></Fragment>
+  </Mistake>
+
+  <Mistake topic="Push protection bypass reasons">
+    <Fragment slot="trap"><p>Any bypass leaves an open alert for the security team.</p></Fragment>
+    <Fragment slot="fix"><p>Only <em>I'll fix it later</em> leaves the alert open. <em>Used in tests</em> and <em>false positive</em> create an alert that is already closed — which is why delegated bypass exists.</p></Fragment>
+  </Mistake>
+
+  <Mistake topic="What is free">
+    <Fragment slot="trap"><p>Dependabot alerts and security updates need GitHub Advanced Security.</p></Fragment>
+    <Fragment slot="fix"><p>The dependency graph, Dependabot alerts, security updates and version updates are free on every plan. Secret scanning, push protection, code scanning and dependency review are free on <strong>public</strong> repositories; private ones need Secret Protection or Code Security.</p></Fragment>
+  </Mistake>
+
+  <Mistake topic="Version updates against security updates">
+    <Fragment slot="trap"><p>Enabling Dependabot security updates also keeps every dependency on its latest version.</p></Fragment>
+    <Fragment slot="fix"><p>Security updates only fix alerts, to the minimum patched version. Routine upgrades are <strong>version updates</strong>, which exist only if <code>dependabot.yml</code> asks for them.</p></Fragment>
+  </Mistake>
+
+  <Mistake topic="Dependency review as a gate">
+    <Fragment slot="trap"><p>Turning on dependency review blocks pull requests that add vulnerable packages.</p></Fragment>
+    <Fragment slot="fix"><p>Dependency review only <strong>shows</strong> the diff. Blocking needs the <strong>dependency review action</strong> with <code>fail-on-severity</code>, and its check made <strong>required</strong> by branch protection or a ruleset.</p></Fragment>
+  </Mistake>
+
+  <Mistake topic="Default and advanced setup together">
+    <Fragment slot="trap"><p>Keep default setup on and add an advanced workflow for the extra queries.</p></Fragment>
+    <Fragment slot="fix"><p>They are exclusive. Put extra queries in default setup's <em>Extended</em> suite, or switch to advanced setup — enabling default disables the advanced workflow.</p></Fragment>
+  </Mistake>
+
+  <Mistake topic="Permissions for a CodeQL workflow">
+    <Fragment slot="trap"><p><code>contents: write</code> lets the workflow upload results.</p></Fragment>
+    <Fragment slot="fix"><p>Uploads need <code>security-events: write</code> (plus <code>actions: read</code> on private repositories). Contents stays read-only.</p></Fragment>
+  </Mistake>
+
+  <Mistake topic="Two SARIF uploads, one commit">
+    <Fragment slot="trap"><p>Upload CodeQL and a third-party tool's SARIF for the same commit; both result sets appear.</p></Fragment>
+    <Fragment slot="fix"><p>Without different <strong>categories</strong>, the second upload replaces the first. Give each tool or language its own <code>category</code>.</p></Fragment>
+  </Mistake>
+
+  <Mistake topic="Severity words">
+    <Fragment slot="trap"><p>Every GitHub tool uses Critical, High, Medium, Low.</p></Fragment>
+    <Fragment slot="fix"><p>Dependabot and the Advisory Database say <Severity level="moderate" />; code scanning's security severity says <Severity level="medium" />; non-security code scanning results use <Severity level="error" /> <Severity level="warning" /> <Severity level="note" />.</p></Fragment>
+  </Mistake>
+
+  <Mistake topic="Default security configurations">
+    <Fragment slot="trap"><p>Setting a configuration as the default applies it to every repository in the organisation.</p></Fragment>
+    <Fragment slot="fix"><p>A default applies only to <strong>new</strong> repositories of the chosen visibility. Existing ones must be attached; enforcement then stops admins changing what it sets.</p></Fragment>
+  </Mistake>
+
+  <Mistake topic="Who sees secret alerts">
+    <Fragment slot="trap"><p>Anyone with write access can see the repository's secret scanning alerts.</p></Fragment>
+    <Fragment slot="fix"><p>Write access shows code scanning and Dependabot alerts. Secret alerts are for admins, security managers, owners and people explicitly granted access — the alert shows the secret.</p></Fragment>
+  </Mistake>
+
+  <Mistake topic="Dismissed against fixed">
+    <Fragment slot="trap"><p>Dismissing an alert as <em>won't fix</em> removes the risk from the organisation's numbers.</p></Fragment>
+    <Fragment slot="fix"><p>Dismissal records an accepted risk; the flaw is still there. Only a fix — confirmed by a rescan or a merged upgrade — makes an alert <strong>Fixed</strong>.</p></Fragment>
+  </Mistake>
+
+  <!-- ================================================================= -->
+  <h2 id="scenario-to-answer">Scenario to answer</h2>
+  <div class="table-wrap">
+    <table class="tbl">
+      <thead><tr><th>Scenario</th><th>Answer</th></tr></thead>
+      <tbody>
+        <tr><td>Stop developers committing cloud keys before they reach GitHub</td><td>Push protection (with Secret Protection on private repositories)</td></tr>
+        <tr><td>Only the security team should approve pushes that contain secrets</td><td>Delegated bypass with a bypass list</td></tr>
+        <tr><td>Find an internal token format GitHub does not know</td><td>A custom pattern — dry run, publish, then enable push protection for it</td></tr>
+        <tr><td>Which leaked secrets to rotate first</td><td>Validity checks; filter <code>validity:active</code>, then public leaks</td></tr>
+        <tr><td>Test fixtures keep raising secret alerts</td><td><code>paths-ignore</code> in <code>.github/secret_scanning.yml</code></td></tr>
+        <tr><td>Block PRs that add a package with a high-severity vulnerability or a GPL licence</td><td>Dependency review action (<code>fail-on-severity: high</code>, <code>allow-licenses</code>) as a required check</td></tr>
+        <tr><td>Fifty Dependabot PRs a week</td><td><code>groups</code> in <code>dependabot.yml</code> (and grouped security updates)</td></tr>
+        <tr><td>Hide low-impact alerts on dev dependencies</td><td>The GitHub preset auto-triage rule, or a custom rule</td></tr>
+        <tr><td>Prioritise Dependabot alerts by real-world exploitation</td><td>EPSS: <code>sort:epss-percentage</code></td></tr>
+        <tr><td>Give an auditor an inventory of a release's components</td><td>Export an SPDX SBOM from the dependency graph</td></tr>
+        <tr><td>Scan a PHP application in code scanning</td><td>A third-party SAST tool uploading SARIF — CodeQL does not support PHP</td></tr>
+        <tr><td>CodeQL in Jenkins</td><td>CodeQL CLI: <code>database create</code>, <code>database analyze</code>, <code>github upload-results</code></td></tr>
+        <tr><td>Compiled language fails in default setup</td><td>Advanced setup with <code>build-mode: manual</code> and explicit build steps</td></tr>
+        <tr><td>Block merges with new high-severity code alerts across the organisation</td><td>Organisation ruleset: Require code scanning results</td></tr>
+        <tr><td>Burn down every SQL injection in the organisation by quarter end</td><td>A security campaign with a due date and managers</td></tr>
+        <tr><td>Let a security team manage alerts without being owners</td><td>The security manager role, assigned to a team</td></tr>
+        <tr><td>Same features on every new private repository, and admins cannot turn them off</td><td>A security configuration, default for private and internal repositories, enforced</td></tr>
+        <tr><td>Receive vulnerability reports privately</td><td>Private vulnerability reporting, then a repository security advisory</td></tr>
+        <tr><td>Notify a SIEM when a secret alert is created</td><td>The <code>secret_scanning_alert</code> webhook (or polling the organisation alerts API)</td></tr>
+        <tr><td>Dependabot on GitHub Enterprise Server</td><td>GitHub Connect, plus Actions with self-hosted runners</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- ================================================================= -->
+  <h2 id="night-before-checklist">The night before</h2>
+  <ul class="checklist">
+    <li>I can say which product — Secret Protection, Code Security or neither — each feature needs on a private repository.</li>
+    <li>I can name the three push protection bypass reasons and the alert each leaves.</li>
+    <li>I can list the close reasons for secret, code scanning and Dependabot alerts.</li>
+    <li>I can tell security updates from version updates, and what needs <code>dependabot.yml</code>.</li>
+    <li>I can read a <code>dependabot.yml</code>, a CodeQL workflow, a CodeQL config file and a dependency review workflow.</li>
+    <li>I know default setup from advanced setup, and when to switch.</li>
+    <li>I know what <code>category</code> does in a SARIF upload.</li>
+    <li>I can place every control on the shift-left line: push, pull request, default branch.</li>
+    <li>I know what the security manager role grants, and what write access shows.</li>
+    <li>I know how security configurations default, apply and enforce — and how rulesets differ from them.</li>
+    <li>I have tried the <a href="https://ghcertdemo.starttest.com/" target="_blank" rel="noopener">exam sandbox</a> and the practice assessment.</li>
+  </ul>
+
+  <Callout type="tip" title="On the day">
+    <p>
+      Read the <strong>visibility</strong> (public or private), the <strong>level</strong> (repository, organisation,
+      enterprise) and the <strong>role</strong> in every question before reading the answers — those three words decide
+      most items. When two answers both work, the exam usually wants the one that acts <strong>earliest</strong> and needs
+      the <strong>least privilege</strong>. Revisit <a href={href('security-foundations')}>Foundations</a> if a term
+      still feels shaky.
+    </p>
+  </Callout>
+</NoteLayout>

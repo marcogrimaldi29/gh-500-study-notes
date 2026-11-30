@@ -1,0 +1,33 @@
+---
+import Octicon from './Octicon.astro';
+
+/**
+ * An alert's state, with the shield Octicons GitHub uses for alert lists and
+ * GitHub's usual state colours: open in green, fixed in the "done" purple,
+ * dismissed and closed in grey. The state is always written out, so the
+ * icon's shape and the word carry the meaning as well as the colour.
+ */
+export type State = 'open' | 'fixed' | 'dismissed' | 'closed' | 'auto-dismissed';
+
+interface Props {
+  state: State;
+}
+
+const { state } = Astro.props;
+const ICONS: Record<State, string> = {
+  open: 'shield',
+  fixed: 'shield-check',
+  dismissed: 'shield-slash',
+  closed: 'shield-slash',
+  'auto-dismissed': 'shield-slash',
+};
+const WORDS: Record<State, string> = {
+  open: 'Open',
+  fixed: 'Fixed',
+  dismissed: 'Dismissed',
+  closed: 'Closed',
+  'auto-dismissed': 'Auto-dismissed',
+};
+---
+
+<span class:list={['alert-state', `as-${state}`]}><Octicon name={ICONS[state]} size={12} />{WORDS[state]}</span>
