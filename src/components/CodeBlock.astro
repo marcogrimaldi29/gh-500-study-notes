@@ -16,8 +16,10 @@ import Terminal from './Terminal.astro';
  *   expression of a custom pattern — gets just a language label.
  * - **Output** (`lang="terminal"` or `lang="log"`) is handed to Terminal.
  *
- * Highlighting is done by Shiki at build time with GitHub's light and dark
- * themes. QL uses Shiki's bundled CodeQL grammar (`lang="ql"`); SARIF is JSON.
+ * Highlighting is done by Shiki at build time with GitHub's themes: light high
+ * contrast and dark default, the pair whose every token colour clears 4.5:1 on
+ * the code background (#f6f8fa / #161b22). QL uses Shiki's bundled CodeQL
+ * grammar (`lang="ql"`); SARIF is JSON.
  */
 interface Props {
   code: string;
@@ -63,12 +65,12 @@ const chip = label ?? (lang === 'ql' ? 'QL' : lang);
         </button>
         <span class="visually-hidden copy-status" role="status" aria-live="polite" />
       </div>
-      <Code code={source} lang={shikiLang as any} themes={{ light: 'github-light', dark: 'github-dark' }} />
+      <Code code={source} lang={shikiLang as any} themes={{ light: 'github-light-high-contrast', dark: 'github-dark-default' }} />
     </div>
   ) : (
     <div class="code-block">
       <span class="lang">{chip}</span>
-      <Code code={source} lang={shikiLang as any} themes={{ light: 'github-light', dark: 'github-dark' }} />
+      <Code code={source} lang={shikiLang as any} themes={{ light: 'github-light-high-contrast', dark: 'github-dark-default' }} />
     </div>
   )
 }

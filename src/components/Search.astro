@@ -51,14 +51,19 @@ const seed = PAGES.map((p) => ({
         aria-controls="search-results"
         aria-autocomplete="list"
       />
-      <button type="button" class="sm-close" id="search-close" aria-label="Close search">Esc</button>
+      {/* The name starts with the visible "Esc", so speech input can say what it sees (WCAG 2.5.3). */}
+      <button type="button" class="sm-close" id="search-close" aria-label="Esc, close search">Esc</button>
     </div>
 
     <div class="sm-status-row">
       <p class="sm-status" id="search-status" role="status" aria-live="polite"></p>
     </div>
 
-    <ul class="sm-results" id="search-results" role="listbox" aria-label="Search results"></ul>
+    {/* Out of the Tab order, as in the combobox pattern: the arrow keys in the
+        input move through the results and scroll each into view. Without
+        tabindex="-1", Chrome would make the scrolling list a tab stop. Hidden
+        while it has no results, so an empty listbox is never announced. */}
+    <ul class="sm-results" id="search-results" role="listbox" aria-label="Search results" tabindex="-1" hidden></ul>
 
     <div class="sm-foot">
       <span><kbd>↑</kbd><kbd>↓</kbd> navigate</span>
@@ -354,11 +359,12 @@ const seed = PAGES.map((p) => ({
       active = (next + items.length) % items.length;
       items.forEach((li, i) => {
         const on = i === active;
+        const option = li.querySelector<HTMLAnchorElement>('[role="option"]')!;
         li.classList.toggle('active', on);
-        li.setAttribute('aria-selected', String(on));
+        option.setAttribute('aria-selected', String(on));
         if (on) {
           li.scrollIntoView({ block: 'nearest' });
-          input!.setAttribute('aria-activedescendant', li.id);
+          input!.setAttribute('aria-activedescendant', option.id);
         }
       });
     }
@@ -367,6 +373,7 @@ const seed = PAGES.map((p) => ({
       const raw = query.toLowerCase().split(/\s+/).filter(Boolean);
       const terms = raw.map(variants);
       list!.innerHTML = '';
+      list!.hidden = true;
       active = -1;
       input!.removeAttribute('aria-activedescendant');
 
@@ -393,15 +400,21 @@ const seed = PAGES.map((p) => ({
         : `No match for “${query}”.`;
 
       hits.forEach(({ rec, matched, inProse }, i) => {
+        // The link itself is the option, so there is no interactive element
+        // nested inside one (WCAG 4.1.2). Focus stays in the input, which points
+        // at the active option with aria-activedescendant, so the options are
+        // kept out of the Tab order; a click or Enter still follows the link.
         const li = document.createElement('li');
         li.className = 'sm-hit';
-        li.id = `sm-hit-${i}`;
-        li.setAttribute('role', 'option');
-        li.setAttribute('aria-selected', 'false');
+        li.setAttribute('role', 'none');
         li.style.setProperty('--accent', rec.accent);
 
         const a = document.createElement('a');
         a.href = rec.url + rec.hash;
+        a.id = `sm-hit-${i}`;
+        a.tabIndex = -1;
+        a.setAttribute('role', 'option');
+        a.setAttribute('aria-selected', 'false');
 
         const crumb = document.createElement('span');
         crumb.className = 'sm-crumb';
@@ -420,12 +433,16 @@ const seed = PAGES.map((p) => ({
         list!.append(li);
       });
 
+      list!.hidden = hits.length === 0;
       if (hits.length) setActive(0);
     }
 
     /* ---------- open / close ---------- */
 
     async function open() {
+      // An open navigation drawer makes the header inert, this dialog with it,
+      // so close the drawer first (Ctrl+K and / work from inside it).
+      if (document.querySelector('.layout[data-drawer="open"]')) document.getElementById('sb-close')?.click();
       modal!.showModal();
       input!.value = '';
       input!.focus();
