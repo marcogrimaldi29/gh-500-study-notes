@@ -58,7 +58,8 @@ instead, starting it with **"Security: GH-500 Study Notes"** so it stands out.
 - **Automated scanner output** with no demonstrated impact on this site.
 - **An insecure pattern in the notes**, such as a workflow sample that grants more `permissions` than it needs, or a
   `dependabot.yml` sample that writes a registry password in plain text instead of referencing a Dependabot secret.
-  That's a content issue, so it's welcome as a public issue. See the [contributing guide](CONTRIBUTING.md).
+  That's a content issue, so it's welcome as a public issue. See the
+  [contributing guide](https://github.com/marcogrimaldi29/gh-500-study-notes/blob/main/.github/CONTRIBUTING.md).
 
 ## ⏱️ What to Expect
 

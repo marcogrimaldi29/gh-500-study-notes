@@ -81,7 +81,7 @@ flowchart LR
   <h3 id="contrast-the-three-areas">Contrast Code Security, Secret Protection and supply chain security</h3>
   <div class="table-wrap">
     <table class="tbl">
-      <thead><tr><th></th><th>Secret Protection</th><th>Code Security</th><th>Supply chain security</th></tr></thead>
+      <thead><tr><th><span class="visually-hidden">Aspect</span></th><th>Secret Protection</th><th>Code Security</th><th>Supply chain security</th></tr></thead>
       <tbody>
         <tr><td><strong>Protects against</strong></td><td>Leaked credentials</td><td>Vulnerabilities in code you wrote</td><td>Vulnerabilities and malware in code you depend on</td></tr>
         <tr><td><strong>Detects by</strong></td><td>Pattern matching (partner, generic, custom) and AI for unstructured passwords</td><td>Semantic analysis (CodeQL dataflow) or any SARIF-producing tool</td><td>Matching the dependency graph against the Advisory Database</td></tr>
@@ -195,7 +195,7 @@ flowchart LR
   <h3 id="prevention-first-versus-gate-based">Prevention-first against gate-based strategies</h3>
   <div class="table-wrap">
     <table class="tbl">
-      <thead><tr><th></th><th>Prevention-first</th><th>Gate-based</th></tr></thead>
+      <thead><tr><th><span class="visually-hidden">Aspect</span></th><th>Prevention-first</th><th>Gate-based</th></tr></thead>
       <tbody>
         <tr><td><strong>Idea</strong></td><td>Stop the problem from being introduced at all, and help the developer fix it in context</td><td>Let work flow, then block it at a checkpoint until it meets a bar</td></tr>
         <tr><td><strong>GitHub examples</strong></td><td>Push protection, Copilot Autofix in the PR, dependency review comments, secure defaults from security configurations</td><td>A ruleset requiring code scanning results, a required dependency-review check, a release environment needing approval</td></tr>

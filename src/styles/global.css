@@ -44,6 +44,19 @@
      the GH-500 signature adds to the palette. */
   --accent-severe: #bc4c00;
 
+  /* Text shades of the accents: Primer's darker scale step, for words set in
+     an accent colour on that colour's own tint (Labels, severities, alert
+     states, step numbers, callout titles). The accents above stay on borders,
+     bars, tints and icons. Each shade clears 4.5:1 on its tints, stacked
+     tints included. */
+  --text-blue: #0550ae;
+  --text-green: #116329;
+  --text-purple: #6639ba;
+  --text-orange: #7d4e00;
+  --text-red: #a40e26;
+  --text-cyan: #136061;
+  --text-severe: #953800;
+
   --header-bg: rgba(255, 255, 255, .85);
   --code-bg: var(--surface);
   --code-inline-bg: rgba(175, 184, 193, .2);
@@ -64,6 +77,16 @@
   --s6: var(--accent-blue);    /* 6 Administration               */
   --s7: var(--accent-blue);    /* Configuration reference        */
   --s8: var(--accent-orange);  /* Exam tips                      */
+  /* The same accents as text shades, for words drawn in the page accent. */
+  --s0-text: var(--text-blue);
+  --s1-text: var(--text-purple);
+  --s2-text: var(--text-green);
+  --s3-text: var(--text-orange);
+  --s4-text: var(--text-cyan);
+  --s5-text: var(--text-red);
+  --s6-text: var(--text-blue);
+  --s7-text: var(--text-blue);
+  --s8-text: var(--text-orange);
 
   /* --- Shape and rhythm ---------------------------------------------- */
   --radius: 6px;              /* GitHub's everywhere radius              */
@@ -105,6 +128,16 @@ html[data-theme="dark"] {
   --accent-cyan: #39d2c0;
   --accent-severe: #db6d28;
 
+  /* Dark text shades: the accents themselves already clear 4.5:1 on their
+     tints, except red and severe, which take Primer's lighter step. */
+  --text-blue: #58a6ff;
+  --text-green: #3fb950;
+  --text-purple: #bc8cff;
+  --text-orange: #d29922;
+  --text-red: #ff7b72;
+  --text-cyan: #39d2c0;
+  --text-severe: #f0883e;
+
   --header-bg: rgba(13, 17, 23, .85);
   --code-inline-bg: var(--surface-3);
   --shadow: 0 3px 6px rgba(0, 0, 0, .4);
@@ -119,8 +152,16 @@ html[data-theme="dark"] {
 html {
   scroll-behavior: smooth;
   scroll-padding-top: calc(var(--header-h) + 18px);
+  /* Keeps whatever takes focus clear of the floating buttons stacked in the
+     bottom corners (two 40px buttons, 24px from the edge, 8px apart), so it is
+     never hidden behind them (WCAG 2.4.11). */
+  scroll-padding-bottom: 120px;
   scrollbar-color: var(--border) var(--bg);
 }
+
+/* A long unbroken word, such as "Dependabot/Dependency", wraps instead of
+   pushing past a 320px window (WCAG 1.4.10). */
+h1, h2, h3, h4, h5, h6 { overflow-wrap: break-word; }
 
 body {
   margin: 0;
@@ -136,6 +177,16 @@ body {
 
 a { color: var(--accent-blue); text-decoration: none; }
 a:hover { text-decoration: underline; }
+
+/* Links inside running text are underlined, so they don't rely on colour alone
+   to stand out from the words around them (WCAG 1.4.1). Navigation, cards, the
+   pager and buttons keep their own styling. */
+.content :is(p, li, td, dd, figcaption) a {
+  text-decoration: underline;
+  text-decoration-thickness: from-font;
+  text-underline-offset: .18em;
+}
+.content :is(p, li, td, dd, figcaption) a:hover { text-decoration-thickness: 2px; }
 img { max-width: 100%; }
 
 /* GitHub's focus ring: a solid accent-blue outline, always visible on keyboard focus. */
@@ -286,7 +337,11 @@ img { max-width: 100%; }
   flex: 1; min-width: 0; border: 0; background: none; outline: none;
   font: inherit; font-size: 15px; color: var(--text);
 }
-.sm-input::placeholder { color: var(--text-muted); }
+/* The input itself drops the outline, so the field shows focus instead: an
+   underline in the focus colour, which stays visible while you type and when
+   you tab back from the Esc button (WCAG 2.4.7). */
+.sm-field:has(.sm-input:focus-visible) { box-shadow: inset 0 -2px 0 var(--accent-blue); }
+.sm-input::placeholder { color: var(--text-soft); }
 .sm-input::-webkit-search-cancel-button { display: none; }
 .sm-close {
   flex: none; font-family: var(--mono); font-size: 11px;
@@ -319,8 +374,10 @@ img { max-width: 100%; }
 }
 .sm-results mark {
   background: color-mix(in srgb, var(--accent-orange) 30%, transparent);
-  color: inherit; border-radius: 3px; padding: 0 1px;
+  color: var(--text); border-radius: 3px; padding: 0 1px;
 }
+/* Hidden while there are no results, so an empty listbox isn't announced. */
+.sm-results[hidden] { display: none; }
 .sm-foot {
   display: flex; gap: 16px; flex-wrap: wrap;
   padding: 8px 16px; border-top: 1px solid var(--border);
@@ -475,7 +532,7 @@ html[data-theme="light"] .theme-toggle .sun-icon .horizon { opacity: 0; }
 .sb-group + .sb-group { margin-top: 6px; }
 .sb-group-label {
   font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .08em;
-  line-height: 1.5; color: var(--text-muted); padding: 6px 16px 3px;
+  line-height: 1.5; color: var(--text-soft); padding: 6px 16px 3px;
 }
 .sb-link {
   display: flex; align-items: center; gap: 10px;
@@ -522,20 +579,21 @@ html[data-theme="light"] .theme-toggle .sun-icon .horizon { opacity: 0; }
 /* GitHub Labels: rounded pills on a 15% tint of their colour. */
 .label {
   --label: var(--accent-blue);
+  --label-text: var(--text-blue);
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 12px; font-weight: 500; line-height: 18px;
   padding: 1px 9px; border-radius: 2em; white-space: nowrap;
-  color: var(--label);
+  color: var(--label-text);
   background: color-mix(in srgb, var(--label) 15%, transparent);
   border: 1px solid color-mix(in srgb, var(--label) 30%, transparent);
 }
 .label .octicon { width: 12px; height: 12px; }
-.label.l-green  { --label: var(--accent-green); }
-.label.l-purple { --label: var(--accent-purple); }
-.label.l-orange { --label: var(--accent-orange); }
-.label.l-red    { --label: var(--accent-red); }
-.label.l-cyan   { --label: var(--accent-cyan); }
-.label.l-accent { --label: var(--accent, var(--accent-blue)); }
+.label.l-green  { --label: var(--accent-green);  --label-text: var(--text-green); }
+.label.l-purple { --label: var(--accent-purple); --label-text: var(--text-purple); }
+.label.l-orange { --label: var(--accent-orange); --label-text: var(--text-orange); }
+.label.l-red    { --label: var(--accent-red);    --label-text: var(--text-red); }
+.label.l-cyan   { --label: var(--accent-cyan);   --label-text: var(--text-cyan); }
+.label.l-accent { --label: var(--accent, var(--accent-blue)); --label-text: var(--accent-text, var(--text-blue)); }
 .label.l-neutral { color: var(--text-soft); background: var(--surface-2); border-color: var(--border); }
 
 /* GitHub Counters: small neutral pills. */
@@ -643,16 +701,16 @@ html[data-theme="light"] .hero-pixels { opacity: .4; }
   padding: 12px 18px; margin: 20px 0 8px;
   font-size: 14px; color: var(--text-soft);
 }
-.disclaimer strong:first-child { color: var(--accent-orange); }
+.disclaimer strong:first-child { color: var(--text-orange); }
 
 /* ===================== Page header ===================== */
 .breadcrumb {
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
-  font-size: 13px; color: var(--text-muted); margin-bottom: 14px;
+  font-size: 13px; color: var(--text-soft); margin-bottom: 14px;
 }
 .breadcrumb a { color: var(--text-soft); }
 .breadcrumb a:hover { color: var(--accent-blue); }
-.breadcrumb .sep { color: var(--text-muted); }
+.breadcrumb .sep { color: var(--text-soft); }
 .breadcrumb [aria-current] { color: var(--text); }
 
 .page-head h1 {
@@ -678,7 +736,7 @@ html[data-theme="light"] .hero-pixels { opacity: .4; }
 .content strong { color: var(--text); font-weight: 600; }
 .content ul, .content ol { padding-left: 24px; margin: 0 0 16px; }
 .content li { margin: 6px 0; }
-.content li::marker { color: var(--text-muted); }
+.content li::marker { color: var(--text-soft); }
 .content li > ul, .content li > ol { margin: 6px 0 0; }
 
 /* Inline code on a subtle chip; cyan in dark mode, as on the sister sites. */
@@ -741,19 +799,20 @@ pre code { background: none; padding: 0; color: inherit; font-size: inherit; wor
 /* ===================== Callouts as GitHub Markdown alerts ===================== */
 .callout {
   --alert: var(--accent-blue);
+  --alert-text: var(--text-blue);
   margin: 20px 0; padding: 10px 16px;
   border-left: 3px solid var(--alert); border-radius: 0 var(--radius) var(--radius) 0;
   background: color-mix(in srgb, var(--alert) 7%, transparent);
   color: var(--text-soft);
 }
-.callout-note      { --alert: var(--accent-blue); }
-.callout-tip       { --alert: var(--accent-green); }
-.callout-important { --alert: var(--accent-purple); }
-.callout-warning   { --alert: var(--accent-orange); }
-.callout-caution   { --alert: var(--accent-red); }
+.callout-note      { --alert: var(--accent-blue);   --alert-text: var(--text-blue); }
+.callout-tip       { --alert: var(--accent-green);  --alert-text: var(--text-green); }
+.callout-important { --alert: var(--accent-purple); --alert-text: var(--text-purple); }
+.callout-warning   { --alert: var(--accent-orange); --alert-text: var(--text-orange); }
+.callout-caution   { --alert: var(--accent-red);    --alert-text: var(--text-red); }
 .callout .callout-title {
   display: flex; align-items: center; gap: 8px;
-  margin: 2px 0 6px; font-weight: 600; color: var(--alert);
+  margin: 2px 0 6px; font-weight: 600; color: var(--alert-text);
 }
 .content .callout p, .callout p { color: var(--text-soft); margin: 0 0 8px; }
 .callout > :last-child { margin-bottom: 2px; }
@@ -833,7 +892,7 @@ ol.steps > li::before {
   width: 24px; height: 24px; border-radius: 50%;
   display: grid; place-items: center;
   font-family: var(--mono); font-size: 12px; font-weight: 600;
-  color: var(--accent, var(--accent-blue));
+  color: var(--accent-text, var(--text-blue));
   background: color-mix(in srgb, var(--accent, var(--accent-blue)) 15%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent, var(--accent-blue)) 35%, transparent);
 }
@@ -976,13 +1035,15 @@ html[data-theme="dark"] .float-top {
 /* ===================== Footer ===================== */
 .site-footer {
   border-top: 1px solid var(--border);
-  padding: 44px 26px 28px; margin-top: 40px;
+  /* The bottom padding clears the floating buttons in both bottom corners, so
+     the last footer line is never covered at the end of the page. */
+  padding: 44px 26px 88px; margin-top: 40px;
   font-size: 13px; color: var(--text-soft);
 }
 .footer-inner { max-width: 1100px; margin: 0 auto 28px; display: flex; flex-wrap: wrap; gap: 32px 48px; }
 .footer-col { flex: 1 1 200px; min-width: 0; }
 .footer-col-author { flex: 2.2 1 320px; }
-.footer-inner h5 {
+.footer-inner h2 {
   font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
   color: var(--text-soft); margin: 0 0 10px;
 }
@@ -992,7 +1053,7 @@ html[data-theme="dark"] .float-top {
 .maintainer-badge {
   display: inline-flex; align-items: center; gap: 6px;
   font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em;
-  color: var(--accent-green); background: color-mix(in srgb, var(--accent-green) 12%, transparent);
+  color: var(--text-green); background: color-mix(in srgb, var(--accent-green) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--accent-green) 35%, transparent);
   padding: 3px 10px; border-radius: 999px; margin-bottom: 8px;
 }
@@ -1019,7 +1080,7 @@ html[data-theme="dark"] .float-top {
   border-radius: var(--radius); padding: 12px 16px; margin-top: 16px;
   font-size: 13px; color: var(--text-soft);
 }
-.star-cta strong { color: var(--accent-orange); }
+.star-cta strong { color: var(--text-orange); }
 .star-cta p { margin: 0 0 12px; line-height: 1.55; }
 .issue-note {
   background: color-mix(in srgb, var(--accent-blue) 8%, transparent);
@@ -1027,9 +1088,13 @@ html[data-theme="dark"] .float-top {
   border-radius: var(--radius); padding: 12px 16px; margin-top: 10px;
   font-size: 13px; color: var(--text-soft); line-height: 1.55;
 }
-.issue-note strong { color: var(--accent-blue); }
-/* Inline links inside the callouts: undo the footer's block-link styling. */
-.issue-note a { display: inline; padding: 0; font-size: inherit; color: var(--accent-blue); font-weight: 600; }
+.issue-note strong { color: var(--text-blue); }
+/* Inline links inside the callouts: undo the footer's block-link styling, and
+   underline them, as in running text. */
+.issue-note a {
+  display: inline; padding: 0; font-size: inherit; color: var(--text-blue); font-weight: 600;
+  text-decoration: underline; text-decoration-thickness: from-font; text-underline-offset: .18em;
+}
 /* Buttons grow to fill their row, so however they wrap the rows end flush.
    Same pairing as the support callout on marcogrimaldi29.com. */
 .support-actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1062,16 +1127,17 @@ html[data-theme="dark"] .float-top {
 /* GitHub's own severity colours. The word is always printed. */
 .sev {
   --sev: var(--text-soft);
+  --sev-text: var(--text-soft);
   display: inline-flex; align-items: center; gap: 5px;
   font-size: 12px; font-weight: 500; line-height: 18px; white-space: nowrap;
   padding: 0 8px; border-radius: 2em; vertical-align: 1px;
-  color: var(--sev);
+  color: var(--sev-text);
   border: 1px solid color-mix(in srgb, var(--sev) 55%, transparent);
   background: color-mix(in srgb, var(--sev) 10%, transparent);
 }
-.sev-critical { --sev: var(--accent-red); }
-.sev-high     { --sev: var(--accent-severe); }
-.sev-moderate { --sev: var(--accent-orange); }
+.sev-critical { --sev: var(--accent-red);    --sev-text: var(--text-red); }
+.sev-high     { --sev: var(--accent-severe); --sev-text: var(--text-severe); }
+.sev-moderate { --sev: var(--accent-orange); --sev-text: var(--text-orange); }
 .sev-low      { color: var(--text-soft); border-color: var(--border); background: var(--surface-2); }
 .sev-score { font-family: var(--mono); font-size: 11px; opacity: .85; }
 
@@ -1080,15 +1146,16 @@ html[data-theme="dark"] .float-top {
    dismissed and closed grey. The word is always written out. */
 .alert-state {
   --st: var(--text-soft);
+  --st-text: var(--text-soft);
   display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
   font-size: 12px; font-weight: 500; line-height: 18px; vertical-align: 1px;
   padding: 0 8px; border-radius: 2em;
-  color: var(--st); background: color-mix(in srgb, var(--st) 12%, transparent);
+  color: var(--st-text); background: color-mix(in srgb, var(--st) 12%, transparent);
   border: 1px solid color-mix(in srgb, var(--st) 35%, transparent);
 }
 .alert-state .octicon { width: 12px; height: 12px; }
-.as-open  { --st: var(--accent-green); }
-.as-fixed { --st: var(--accent-purple); }
+.as-open  { --st: var(--accent-green);  --st-text: var(--text-green); }
+.as-fixed { --st: var(--accent-purple); --st-text: var(--text-purple); }
 .as-dismissed, .as-closed, .as-auto-dismissed { color: var(--text-soft); background: var(--surface-2); border-color: var(--border); }
 
 /* ---------- Alert-details strip ---------- */
@@ -1156,7 +1223,7 @@ html[data-theme="dark"] .float-top {
 .term-line { display: flex; align-items: center; gap: 6px; padding-right: 16px; white-space: pre; color: var(--text); min-height: 1.65em; }
 .term-line::before {
   content: attr(data-n); flex: none; width: 3.4em; margin-right: var(--indent, 0px); padding-right: 12px;
-  text-align: right; color: var(--text-muted); user-select: none;
+  text-align: right; color: var(--text-soft); user-select: none;
 }
 .term-group > .term-line:not(.term-summary) { --indent: 18px; }
 .term-summary { cursor: pointer; list-style: none; font-weight: 600; }
@@ -1171,10 +1238,10 @@ html[data-theme="dark"] .float-top {
 .term-warning .term-icon { color: var(--accent-orange); }
 .term-notice .term-icon  { color: var(--accent-blue); }
 .term-debug .term-text { color: var(--accent-purple); }
-.term-ps { color: var(--text-muted); }
+.term-ps { color: var(--text-soft); }
 .term-cmd { font-weight: 600; }
-.term-mask { color: var(--text-muted); }
-.term-loc { color: var(--text-muted); }
+.term-mask { color: var(--text-soft); }
+.term-loc { color: var(--text-soft); }
 
 /* ---------- Pull-request annotations ---------- */
 /* A scan result drawn as GitHub draws it under the offending lines of a PR. */
@@ -1189,12 +1256,12 @@ html[data-theme="dark"] .float-top {
 .an-code { overflow-x: auto; padding: 6px 0; font-family: var(--mono); font-size: 12.5px; line-height: 1.65; scrollbar-width: thin; }
 .an-lines { display: inline-block; min-width: 100%; }
 .an-line { display: flex; white-space: pre; color: var(--text); padding-right: 16px; }
-.an-n { flex: none; width: 3.4em; padding-right: 10px; text-align: right; color: var(--text-muted); user-select: none; }
-.an-m { flex: none; width: 1.4em; color: var(--text-muted); user-select: none; }
+.an-n { flex: none; width: 3.4em; padding-right: 10px; text-align: right; color: var(--text-soft); user-select: none; }
+.an-m { flex: none; width: 1.4em; color: var(--text-soft); user-select: none; }
 .an-add { background: color-mix(in srgb, var(--accent-green) 13%, transparent); }
-.an-add .an-m { color: var(--accent-green); }
+.an-add .an-m { color: var(--text-green); }
 .an-del { background: color-mix(in srgb, var(--accent-red) 12%, transparent); }
-.an-del .an-m { color: var(--accent-red); }
+.an-del .an-m { color: var(--text-red); }
 .an-alert, .an-fix { border-top: 1px solid var(--border); padding: 12px 16px 14px 16px; background: var(--surface); }
 .an-alert { box-shadow: inset 3px 0 0 var(--accent-red); }
 .an-head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-soft); margin-bottom: 6px; }
@@ -1222,8 +1289,8 @@ html[data-theme="dark"] .float-top {
 .mk-fail .mk-icon { color: var(--accent-red); }
 .mk-pass .mk-icon { color: var(--accent-green); }
 .mk-label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; line-height: 22px; }
-.mk-fail .mk-label { color: var(--accent-red); }
-.mk-pass .mk-label { color: var(--accent-green); }
+.mk-fail .mk-label { color: var(--text-red); }
+.mk-pass .mk-label { color: var(--text-green); }
 .mk-text { font-size: 14px; color: var(--text-soft); }
 .content .mk-text p { margin: 0 0 6px; }
 .mk-text > :last-child { margin-bottom: 0; }
@@ -1306,7 +1373,7 @@ html[data-theme="dark"] .float-top {
 
 @media (max-width: 760px) {
   .layout { padding: 20px 16px 64px; }
-  .site-footer { padding: 32px 16px 24px; }
+  .site-footer { padding: 32px 16px 80px; }
   .hero { padding: 20px 0 16px; }
   .hero h1 { font-size: 28px; }
   .hero-title { gap: 10px; }

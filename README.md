@@ -32,7 +32,8 @@ pushes, annotated scan results and exam caveats on every page.
 - **Pages that read like GitHub's security tools**: severity labels and alert states as GitHub draws them, a blocked `git push` as push protection prints it, code scanning results as pull-request annotations with Copilot Autofix, and configuration files with their paths
 - **Two-rail navigation** — the page list on the left, and an **On this page** outline on the right that follows you as you scroll
 - **Light and dark mode**, switched by the sunrise brand mark that rises into a full sun
-- Designed for phones, tablets and laptops alike, with keyboard and screen-reader support
+- Designed for phones, tablets and laptops alike, with keyboard and screen-reader support — see the
+  [accessibility statement](.github/ACCESSIBILITY.md)
 
 ## 🤖 A Note on AI
 

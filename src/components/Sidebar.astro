@@ -110,6 +110,21 @@ const groups = order.map((group) => ({
   /* ---------- drawer (small screens) ---------- */
   const closeBtn = document.getElementById('sb-close');
 
+  // Everything outside the drawer. While it is open these are inert, so Tab
+  // stays inside the drawer instead of reaching links hidden behind it (WCAG
+  // 2.4.11), and a screen reader only finds the drawer.
+  const behind = (): HTMLElement[] =>
+    Array.from(
+      document.querySelectorAll<HTMLElement>('.skip-link, .site-header, #main, .site-footer, .float-theme, .float-nav'),
+    );
+
+  function setInert(on: boolean) {
+    behind().forEach((el) => {
+      if (on) el.setAttribute('inert', '');
+      else el.removeAttribute('inert');
+    });
+  }
+
   function setDrawer(open: boolean) {
     if (!layout) return;
     layout.setAttribute('data-drawer', open ? 'open' : 'closed');
@@ -117,6 +132,9 @@ const groups = order.map((group) => ({
     if (backdrop) backdrop.tabIndex = open ? 0 : -1;
     // Stop the page behind the drawer from scrolling under the reader's finger.
     document.documentElement.classList.toggle('drawer-open', open);
+    // Lifted before focus goes back to the menu button, which sits in the
+    // header and can't take focus while the header is inert.
+    setInert(open);
     if (open) sidebar?.querySelector<HTMLElement>('.sb-link')?.focus();
     else openBtn?.focus();
   }
@@ -141,6 +159,8 @@ const groups = order.map((group) => ({
       layout.setAttribute('data-drawer', 'closed');
       openBtn?.setAttribute('aria-expanded', 'false');
       document.documentElement.classList.remove('drawer-open');
+      setInert(false);
+      if (backdrop) backdrop.tabIndex = -1;
     }
   });
 </script>

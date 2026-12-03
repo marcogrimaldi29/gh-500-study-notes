@@ -43,11 +43,11 @@ violations of this Code of Conduct.
    clear request to stop.
 2. **Character attacks.** Making insulting, demeaning, or pejorative comments directed at a community member or group of
    people.
-3. **Stereotyping or discrimination.** Characterizing anyone's personality or behavior on the basis of immutable
+3. **Stereotyping or discrimination.** Characterizing anyone’s personality or behavior on the basis of immutable
    identities or traits.
 4. **Sexualization.** Behaving in a way that would generally be considered inappropriately intimate in the context or
    purpose of the community.
-5. **Violating confidentiality.** Sharing or acting on someone's personal or private information without their
+5. **Violating confidentiality**. Sharing or acting on someone's personal or private information without their
    permission.
 6. **Endangerment.** Causing, encouraging, or threatening violence or other harm toward any person or group.
 7. Behaving in other ways that **threaten the well-being** of our community.
@@ -57,7 +57,7 @@ violations of this Code of Conduct.
 1. **Misleading identity.** Impersonating someone else for any reason, or pretending to be someone else to evade
    enforcement actions.
 2. **Failing to credit sources.** Not properly crediting the sources of content you contribute.
-3. **Promotional materials.** Sharing marketing or other commercial content in a way that is outside the norms of the
+3. **Promotional materials**. Sharing marketing or other commercial content in a way that is outside the norms of the
    community.
 4. **Irresponsible communication.** Failing to responsibly present content which includes, links or describes any other
    restricted behaviors.
@@ -145,7 +145,7 @@ For answers to common questions about Contributor Covenant, see the FAQ at
 [https://www.contributor-covenant.org/translations](https://www.contributor-covenant.org/translations). Additional
 enforcement and community guideline resources can be found at
 [https://www.contributor-covenant.org/resources](https://www.contributor-covenant.org/resources). The enforcement ladder
-was inspired by the work of [Mozilla's code of conduct team](https://github.com/mozilla/inclusion).
+was inspired by the work of [Mozilla’s code of conduct team](https://github.com/mozilla/inclusion).
 
 **Changes from the original:** the introduction, the reporting route, single-maintainer wording in place of Community
 Moderators, the GitHub moderation tools added to each rung of the enforcement ladder, and a scope narrowed to this

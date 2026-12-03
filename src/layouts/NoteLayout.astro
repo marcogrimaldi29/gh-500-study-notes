@@ -26,6 +26,10 @@ if (!page) throw new Error(`NoteLayout: "${slug}" is not registered in src/data/
 
 const docTitle = title ?? `${page.label} — ${SITE.name}`;
 
+// Words drawn in the page accent (step numbers, accent Labels) take its darker
+// text shade: var(--s1) → var(--s1-text), both declared in global.css.
+const accentText = page.accent.replace(/\)$/, '-text)');
+
 // The body is rendered first so the details strip can count its sections
 // from the headings that are actually on the page — the same reason the
 // "On this page" outline is built from the rendered headings.
@@ -78,7 +82,7 @@ const schema = [
     {/* .page is an inner grid so the outline can sit beside the prose on wide
         screens and drop between the title and the body on narrow ones, without
         the element existing twice in the DOM. */}
-    <main class="page" id="main" style={`--accent:${page.accent}`}>
+    <main class="page" id="main" style={`--accent:${page.accent};--accent-text:${accentText}`}>
       <header class="page-head">
         {/* A repository-path style breadcrumb, as on the sister sites. */}
         <nav class="breadcrumb" aria-label="Breadcrumb">
