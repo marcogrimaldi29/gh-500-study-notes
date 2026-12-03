@@ -6,9 +6,9 @@ renamed and defaults shift, sometimes between one revision of the study guide an
 with the notes are how I catch it.
 
 > [!IMPORTANT]
-> **This repo takes issues, not pull requests.** Pull requests are turned off: I write every change myself and check it
-> against the GitHub documentation, so the notes keep one voice and every page stays consistent with the others. If you
-> know exactly how something should read, put your proposed wording in the issue. It's just as useful.
+> **This repo takes issues, not pull requests.** Pull requests are off for visitors: I write every change myself and
+> check it against the GitHub documentation, so the notes keep one voice and every page stays consistent with the
+> others. If you know exactly how something should read, put your proposed wording in the issue. It's just as useful.
 
 ---
 
@@ -75,8 +75,11 @@ Every report fits one of the five types in the issue template:
   that's wrong and, if you ran it, the error, log line or alert you got
 - **For site bugs:** the steps to reproduce it, what you expected and what happened instead, your browser and device,
   and a screenshot if it shows the problem
-- **Your proposed wording**, if you have it. With pull requests turned off, it's the closest thing to suggesting an edit
-  directly
+- **For an accessibility barrier:** what got in your way and, if you use one, the assistive technology involved. The
+  [accessibility statement](https://github.com/marcogrimaldi29/gh-500-study-notes/blob/main/.github/ACCESSIBILITY.md)
+  explains how to report it
+- **Your proposed wording**, if you have it. With pull requests off for visitors, it's the closest thing to suggesting
+  an edit directly
 
 ## 🚫 Out of Scope
 
@@ -100,7 +103,8 @@ To keep the notes accurate and the issue tracker useful, please don't open issue
   placements won't be added.
 - **Security vulnerabilities.** Please
   [report these privately](https://github.com/marcogrimaldi29/gh-500-study-notes/security/advisories/new), as the
-  [security policy](SECURITY.md) describes, not in a public issue.
+  [security policy](https://github.com/marcogrimaldi29/gh-500-study-notes/blob/main/.github/SECURITY.md) describes,
+  not in a public issue.
 
 ## 🔄 What Happens Next
 
@@ -115,17 +119,18 @@ To keep the notes accurate and the issue tracker useful, please don't open issue
 
 ## 🤝 Code of Conduct
 
-By opening, commenting on or reacting to issues here, you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
+By opening, commenting on or reacting to issues here, you agree to follow the
+[Code of Conduct](https://github.com/marcogrimaldi29/gh-500-study-notes/blob/main/.github/CODE_OF_CONDUCT.md).
 Comments that are abusive, spam or share live exam content may be hidden, edited or locked.
 
 ## 🔒 Security
 
 Found a security problem with the site or this repo? Please don't open a public issue. Use
 [Report a vulnerability](https://github.com/marcogrimaldi29/gh-500-study-notes/security/advisories/new) instead, so
-only you and I can see it. The [security policy](SECURITY.md) has the details.
+only you and I can see it. The
+[security policy](https://github.com/marcogrimaldi29/gh-500-study-notes/blob/main/.github/SECURITY.md) has the details.
 
 ---
 
-If the notes helped you, the README's
-[🤝 Let's Connect](https://github.com/marcogrimaldi29/gh-500-study-notes#-lets-connect) section has where to find me and
-more study notes. Thanks for helping make them better for the next GH-500 candidate.
+If the notes helped you, a ⭐ on the [repository](https://github.com/marcogrimaldi29/gh-500-study-notes#readme) helps
+other candidates find them. Thanks for helping make them better for the next GH-500 candidate.
