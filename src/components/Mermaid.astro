@@ -46,10 +46,20 @@ const captionId = `diagram-${hash.toString(36)}`;
 
   // Mermaid is a large dependency, so it is imported dynamically: pages with no
   // diagram never download it, and pages that do have one render their text
-  // first and upgrade to SVG afterwards. It is listed in optimizeDeps.include
-  // (astro.config.mjs) because Vite's startup scan cannot see this import.
+  // first and upgrade to SVG afterwards. Both imports are listed in
+  // optimizeDeps.include (astro.config.mjs) because Vite's startup scan cannot
+  // see them.
   if (nodes.length) {
-    const { default: mermaid } = await import('mermaid');
+    const [{ default: mermaid }, { htmlLabels }] = await Promise.all([
+      import('mermaid'),
+      import('@mermaid-js/plugin-html-labels'),
+    ]);
+
+    // Since Mermaid 13, labels are SVG text unless this plugin is registered.
+    // SVG text wraps narrower than the HTML labels these diagrams were laid out
+    // with, which makes every diagram taller. The plugin restores v12's HTML
+    // labels; `flowchart.htmlLabels` in config() below is its v12 alias.
+    await mermaid.registerPlugins([htmlLabels]);
 
     // Keep the original source so the diagram can be re-rendered when the
     // theme flips (Mermaid bakes colours into the generated SVG).
@@ -84,6 +94,15 @@ const captionId = `diagram-${hash.toString(36)}`;
       ].join('\n');
     }
 
+    // Subgraph titles stay a step larger than the 12px node text (see config()).
+    // Mermaid sizes a title from its subgraph's own style, so this is one
+    // `style` line per subgraph id, appended at render time like the classes.
+    function subgraphTitles(src: string) {
+      return [...src.matchAll(/^\s*subgraph\s+([\w-]+)/gm)]
+        .map(([, id]) => `style ${id} font-size:16px`)
+        .join('\n');
+    }
+
     function config() {
       const dark = document.documentElement.getAttribute('data-theme') === 'dark';
       return {
@@ -91,13 +110,21 @@ const captionId = `diagram-${hash.toString(36)}`;
         securityLevel: 'strict' as const,
         theme: 'base' as const,
         fontFamily: '-apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans", Helvetica, Arial, sans-serif',
-        flowchart: { curve: 'basis' as const, useMaxWidth: true, htmlLabels: true },
+        flowchart: { curve: 'basis' as const, useMaxWidth: true, htmlLabels: true, rankSpacing: 40 },
         sequence: { useMaxWidth: true },
         // Themed from the same Primer tokens as the page, so diagrams follow the
         // switcher: nodes on the tertiary surface with an accent-blue border,
         // clusters on the canvas, inside a figure on the secondary surface.
         themeVariables: {
           darkMode: dark,
+          // The diagrams were laid out at this size: 12px labels in nodes padded
+          // 16px × 12px, with 40px between ranks (rankSpacing above). Mermaid 12
+          // got there by accident, measuring its `g.label` wrappers under the
+          // site's `.label` badge style; Mermaid 13 defaults to 16px labels and
+          // wider padding, which made every diagram about a quarter larger.
+          fontSize: '12px',
+          nodePaddingX: 16,
+          nodePaddingY: 12,
           background: read('--surface', '#f6f8fa'),
           primaryColor: read('--surface-2', '#eff2f5'),
           primaryTextColor: read('--text', '#1f2328'),
@@ -108,9 +135,15 @@ const captionId = `diagram-${hash.toString(36)}`;
           textColor: read('--text-soft', '#59636e'),
           mainBkg: read('--surface-2', '#eff2f5'),
           nodeBorder: read('--accent-blue', '#0969da'),
+          nodeTextColor: read('--text', '#1f2328'),
           clusterBkg: read('--bg', '#ffffff'),
-          clusterBorder: read('--border', '#d0d7de'),
-          titleColor: read('--text', '#1f2328'),
+          // Mermaid 12's default "neo" look outlined clusters in the node
+          // border colour and gave nodes and clusters a soft shadow. Mermaid 13
+          // dropped looks, so both are set here to keep the diagrams as drawn.
+          clusterBorder: read('--accent-blue', '#0969da'),
+          dropShadow: 'drop-shadow(1px 2px 2px #b9b9b9)',
+          // Subgraph titles: muted, as Mermaid 12 drew them.
+          titleColor: read('--text-soft', '#59636e'),
           edgeLabelBackground: read('--surface', '#f6f8fa'),
           // Sequence diagrams.
           actorBkg: read('--surface-2', '#eff2f5'),
@@ -136,7 +169,9 @@ const captionId = `diagram-${hash.toString(36)}`;
       nodes.forEach((n) => {
         n.removeAttribute('data-processed');
         const src = n.dataset.src ?? '';
-        n.textContent = /^\s*(flowchart|graph|stateDiagram)/.test(src) ? `${src}\n${classes}` : src;
+        if (/^\s*(flowchart|graph)/.test(src)) n.textContent = `${src}\n${classes}\n${subgraphTitles(src)}`;
+        else if (/^\s*stateDiagram/.test(src)) n.textContent = `${src}\n${classes}`;
+        else n.textContent = src;
       });
 
       mermaid.initialize(config());

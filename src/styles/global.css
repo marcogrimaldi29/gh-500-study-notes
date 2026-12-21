@@ -851,6 +851,10 @@ table.tbl tbody tr:hover td { background: color-mix(in srgb, var(--accent-blue) 
    figure (see the min-width set in Mermaid.astro) overflows to the right and
    stays fully reachable by horizontal scrolling. */
 .figure pre.mermaid[data-processed] svg { display: block; margin: 0 auto; }
+/* Mermaid 13 outlines a state transition's label in the line colour. The
+   label sits on the figure's own surface, so without the outline it reads as
+   plain text on the arrow, as it did before. Stroke only: layout is unchanged. */
+.figure svg.statediagram .edgeLabel > rect { stroke: none; }
 .figure figcaption { font-size: 13px; color: var(--text-soft); margin-top: 12px; text-align: center; }
 .figure svg { max-width: 100%; height: auto; }
 
