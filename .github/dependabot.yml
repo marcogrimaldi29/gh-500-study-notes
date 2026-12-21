@@ -9,6 +9,13 @@ updates:
     schedule:
       interval: "weekly"
     groups:
+      # @mermaid-js/plugin-html-labels requires the exact @mermaid-js/core that
+      # mermaid ships with, so a Mermaid major brings the plugin in the same
+      # pull request. Their minors and patches travel in the group below.
+      mermaid-major:
+        applies-to: version-updates
+        patterns: ["mermaid", "@mermaid-js/*"]
+        update-types: ["major"]
       npm-minor-and-patch:
         applies-to: version-updates
         update-types: ["minor", "patch"]

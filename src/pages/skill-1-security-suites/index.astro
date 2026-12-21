@@ -8,7 +8,7 @@ import { href } from '../../lib/urls';
 const structure = `
 flowchart TB
   subgraph GHAS["GitHub Advanced Security"]
-    direction LR
+    direction TB
     subgraph SP["Secret Protection"]
       direction TB
       SS["Secret scanning"] ~~~ PP["Push protection"] ~~~ CP["Custom patterns<br/>validity checks"]
